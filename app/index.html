@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>校園 APP｜臺校人會總系統 雛型</title><link rel="stylesheet" href="../assets/style.css"><link rel="stylesheet" href="../assets/app-mobile.css"></head>
+<body class="appstage">
+<div class="stage">
+<div class="side-info"><div class="card"><h2 data-i18n="si_title">APP 雛型說明</h2><p data-i18n-html="si_p1">手機版型（390×844）。右上可切換<b>繁中／Tiếng Việt</b>與<b>示範角色</b>（學生、家長、教師、行政主管、警衛／校門讀卡）。</p>
+<p data-i18n-html="si_p2">到校／離校採<b>實體學生證感應校門讀卡機</b>，APP 不做手機打卡。</p><p data-i18n-html="si_p3">教職員個人差勤、請假、薪資採用 <b>Mayo</b>，不在本雛型。</p>
+<p><a href="../index.html" data-i18n="si_portal">‹ 回雛型入口</a>｜<a href="../sa/sa-absence.html" data-i18n="si_back">學務後台（網頁）</a>｜<a href="../flows/fl-app-leave-1.html" data-i18n="si_flow">APP 流程</a>｜<a href="../coverage.html" data-i18n="si_cov">需求覆蓋</a>｜<a href="../cmn/cmn-login.html" data-i18n="si_cmn">共用平台</a></p></div>
+<div class="card"><h3 data-i18n="si_quick">快速切換</h3><p class="note" id="quick-links"><a href="#role=student&page=home" data-i18n="q_student">學生首頁</a>・<a href="#role=parent&page=home" data-i18n="q_parent">家長首頁</a>・<a href="#role=teacher&page=home" data-i18n="q_teacher">教師首頁</a>・<a href="#role=staff&page=home" data-i18n="q_staff">行政主管</a>・<a href="#role=guard&page=reader" data-i18n="q_guard">校門讀卡</a>・<a href="#role=teacher&page=notifyParent" data-i18n="q_notify">通知家長</a>・<a href="#role=parent&page=home&lang=vi" data-fixed-lang="vi" data-i18n="q_parentVi">家長（越文）</a></p></div></div>
+<div class="phone" id="phone">
+<div class="a-head"><div class="row"><h1 id="a-title">臺校 Campus</h1><button id="lang-toggle">繁中 / VI</button></div><div class="row2"><span id="a-badge">雛型／無功能</span><label class="rolebox"><span id="role-label">示範角色</span><select id="role-select"></select></label></div></div>
+<div id="a-body"></div>
+<nav id="a-tabs"></nav>
+<div class="a-foot" id="a-case"></div>
+</div>
+</div>
+<div class="proto-badge" id="outer-badge">雛型／無功能</div>
+<script src="../assets/common.js"></script><script src="../assets/app-mobile.js"></script>
+</body></html>
