@@ -7,12 +7,12 @@
 <h1>中介交換流程（前端單據→會計傳票） <span class="tag">共用</span></h1>
 <div class="stepbar"><a href="fl-cmn-exchange-1.html" class="done">1. 前端單據核准</a><a href="fl-cmn-exchange-2.html" class="done">2. 產生傳票草稿</a><a href="fl-cmn-exchange-3.html" class="now">3. 會計覆核</a><a href="fl-cmn-exchange-4.html" class="">4. 反向通知</a><a href="fl-cmn-exchange-5.html" class="">5. 對帳勾稽</a></div>
 <div class="grid2">
-<div class="card"><h2>步驟 3 / 5：會計覆核</h2><p><b>執行角色：</b>會計承辦</p><p>覆核草稿，核准轉正式傳票或退回。</p>
+<div class="card"><h2>步驟 3 / 5：會計覆核</h2><p><b>執行角色：</b>會計承辦</p><p>覆核草稿，通過轉正式傳票或否決（否決須填備註，來源單據標記「會計否決，需重開單」）。</p>
 <p><a class="btn" href="../acc/acc-review.html">開啟對應畫面：交換單據覆核 ↗</a></p></div>
 <div class="card"><h2>本流程對應需求</h2><a class="tag" href="../coverage.html#r-4-24-1" title="中介交換檔接收作業（個案）">4.24(1)</a><a class="tag" href="../coverage.html#r-4-24-2" title="反向通知 API（個案）">4.24(2)</a><a class="tag" href="../coverage.html#r-4-24-3" title="對帳資料格式勾稽（個案）">4.24(3)</a><a class="tag" href="../coverage.html#r-CMN-011" title="中介交換區監控：前端單據轉傳票草稿、原始單據編號溯源、反向通知狀態">CMN-011</a><a class="tag" href="../coverage.html#r-2-1-7" title="會計室系統聯結（預算覆核、科目檢查、自動拋轉傳票）">2.1-7</a><p class="note">流程僅示意主要關卡；正式簽核層級、金額級距於需求訪談後由「簽核流程設定」維護。</p></div>
 </div>
-<div class="card"><h2>畫面示意</h2><table class="mock"><tr><th>欄位</th><th>內容</th></tr><tr><td>單號</td><td>示意資料（自動編號）</td></tr><tr><td>目前關卡</td><td>會計覆核（會計承辦）</td></tr><tr><td>動作</td><td><button class="btn" data-proto="送出">送出</button> <button class="btn" data-proto="退回">退回</button></td></tr></table></div>
+<div class="card"><h2>畫面示意</h2><table class="mock"><tr><th>欄位</th><th>內容</th></tr><tr><td>單號</td><td>示意資料（自動編號）</td></tr><tr><td>目前關卡</td><td>會計覆核（會計承辦）</td></tr><tr><td>動作</td><td><div style="margin:3px 0"><span class="tag ok">會計承辦・最後一關</span> <button class="btn ok" data-proto="通過">通過</button> <button class="btn danger" data-proto="否決">否決</button> <span class="note">否決須填備註</span></div></td></tr><tr><td>備註</td><td><textarea class="input" rows="2" placeholder="本關備註（每一關都有備註欄，簽核歷程顯示各關結果與備註）"></textarea></td></tr><tr><td>簽核規則</td><td><span class="note">簽核動作只有「通過」「否決」（規則 1）。否決後原單狀態「已否決（會計承辦否決）」結案、不可再編輯；申請人「重新開單」，新單顯示原單號與各關備註歷程。會計覆核否決之權限待校方確認（規格 5.4 CONFLICT）。</span></td></tr></table></div>
 <div class="stepnav"><a id="step-prev" class="btn" href="fl-cmn-exchange-2.html">‹ 上一步</a><a id="step-next" class="btn primary" href="fl-cmn-exchange-4.html">下一步 ›</a></div></main></div>
-<footer class="footer">案號 TS11501001｜胡志明市臺灣學校 人會總系統整合服務案｜網頁雛型 v0.2（僅示意選單與流程，無實際功能）｜寓意科技</footer>
-<script src="../assets/common.js"></script>
+<footer class="footer">案號 TS11501001｜胡志明市臺灣學校 人會總系統整合服務案｜網頁雛型 v0.3（會計、總務主要作業可操作示範；其餘選單與流程僅示意）｜寓意科技</footer>
+<script src="../assets/vendor/xlsx.full.min.js"></script><script src="../assets/seed-data.js"></script><script src="../assets/store.js"></script><script src="../assets/excel.js"></script><script src="../assets/i18n.js"></script><script src="../assets/common.js"></script>
 </body></html>

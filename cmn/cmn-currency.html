@@ -9,13 +9,41 @@
 <div class="card"><h2>功能說明</h2><p>新臺幣、美元、越南盾幣別與匯率；與會計 4.3(3)「幣別匯率建立作業」共用同一份匯率資料，各模組原幣與本位幣並列。</p><p class="note">標書規格摘要：跨模組共用資料與移轉工具。</p><p class="note">來源：原總務「幣別匯率」（v0.2 移入共用平台）。</p></div>
 <div class="card"><h2>對應需求編號</h2><table class="mock"><tr><th>編號</th><th>需求名稱</th><th>模組</th></tr><tr><td><a class="tag" href="../coverage.html#r-CMN-014" title="多幣別匯率：新臺幣、美元、越南盾；原幣與本位幣並列">CMN-014</a></td><td>多幣別匯率：新臺幣、美元、越南盾；原幣與本位幣並列</td><td>共用</td></tr></table><p class="note">點編號可跳到「需求覆蓋」頁對應列。</p><p class="note"><b>CMN-014</b>：v0.2 改對應會計 4.3(3) 匯率維護＋共用平台幣別頁（期末匯兌差額 acc-fx 屬 ACC-006）</p></div>
 </div>
-<div class="card"><h2>主要按鈕</h2><div class="btns"><button class="btn primary" data-proto="新增">新增</button><button class="btn" data-proto="查詢">查詢</button><button class="btn" data-proto="修改">修改</button><button class="btn" data-proto="停用／刪除">停用／刪除</button><button class="btn" data-proto="送審">送審</button><button class="btn" data-proto="匯出 Excel">匯出 Excel</button></div><p class="note">按鈕點了只跳提示「雛型／無功能」。</p></div>
+<div class="banner info"><b>規則 4</b>：匯率支援多家往來銀行（富邦、兆豐、vietcombank、世越 INDOVINA）並可選擇，每日更新（雛型以「更新當日匯率」模擬，不連外部 API）；保留實際交易匯率欄。換算公式 <b>美金金額 ＝ ROUND(越幣金額 ÷ 匯率, 2)</b>（S7 日記帳-支）。各銀行掛牌買入／賣出校方未提供，欄位留空標示「待校方提供」（OPEN）。</div>
+
+<div class="card"><h2>匯率表 <span class="note" id="fx-count"></span></h2>
+<div class="toolbar"><div class="filters" style="margin:0"><label>銀行 <select id="fx-bank"></select></label><label>日期 <input id="fx-date" class="input" style="max-width:160px" placeholder="YYYY-MM-DD 或 YYYY-MM"></label><button type="button" class="btn sm" id="fx-clear">清除篩選</button></div>
+<div class="btns"><input type="date" id="fx-upd-date" class="input" style="max-width:160px"><button type="button" class="btn primary" id="fx-update">更新當日匯率</button><button type="button" class="btn" id="fx-export">⬇ 匯出 Excel</button></div></div>
+<div class="table-wrap" id="fx-table"></div>
+<p class="note">真實匯率：115 年 1–2 月記帳 26,500（另有 26,501）；115 年度預算籌編 26,500、TWD:USD 29.95；2026-02-03 交易摘要 27,000；2026-08-20 交易摘要 26,108；115/08/31 期末評價 25,880。</p></div>
 <div class="grid2">
-<div class="card"><h2>主要步驟</h2><ol class="steps"><li>設定查詢條件，或點「新增」</li><li>填寫資料並上傳附件</li><li>儲存，系統檢核必填與格式</li><li>需送審者送出，依流程簽核</li><li>完成後留存異動紀錄</li></ol></div>
+<div class="card"><h2>換算（記帳時選用匯率）</h2>
+<div class="form-grid">
+<div class="field"><label for="cv-vnd">越幣金額（VND）</label><input id="cv-vnd" type="text" value="1040000"></div>
+<div class="field"><label for="cv-bank">銀行</label><select id="cv-bank"></select></div>
+<div class="field"><label for="cv-date">日期</label><input id="cv-date" type="date"></div>
+<div class="field"><span class="label">匯率來源</span><label class="check"><input type="radio" name="cv-mode" value="bank" checked> 帶入當日該銀行匯率</label><label class="check"><input type="radio" name="cv-mode" value="actual"> 輸入實際交易匯率</label></div>
+<div class="field"><label for="cv-actual">實際交易匯率（VND／USD）</label><input id="cv-actual" type="number" step="1" min="0" placeholder="例：26108" disabled></div>
+</div>
+<div id="cv-out" style="margin-top:8px"></div>
+<p class="note">輸入實際交易匯率時以實際交易匯率換算；與帳上匯率之差額列入 4175 匯兌損益（INFERRED；計算方向與時點 OPEN）。</p></div>
+<div class="card"><h2>新增匯率（人工）</h2>
+<div class="form-grid">
+<div class="field"><label for="fa-date">日期</label><input id="fa-date" type="date"></div>
+<div class="field"><label for="fa-bank">銀行</label><select id="fa-bank"></select></div>
+<div class="field"><label for="fa-pair">幣別對</label><select id="fa-pair"><option>VND/USD</option><option>TWD/USD</option></select></div>
+<div class="field"><label for="fa-kind">性質</label><select id="fa-kind"><option>記帳匯率</option><option>實際交易匯率</option></select></div>
+<div class="field"><label for="fa-rate">匯率</label><input id="fa-rate" type="number" step="0.01" min="0"></div>
+<div class="field"><label for="fa-note">備註</label><input id="fa-note" type="text"></div>
+</div>
+<div class="btns"><button type="button" class="btn primary" id="fa-save">新增</button></div>
+<p class="note">掛牌買入／賣出不開放人工捏造，待校方提供銀行掛牌資料後匯入。</p></div>
+</div>
+<div class="grid2">
+<div class="card"><h2>主要步驟</h2><ol class="steps"><li>依銀行、日期查詢匯率</li><li>每日按「更新當日匯率」（雛型模擬）帶入各銀行記帳匯率</li><li>記帳時選「帶入當日該銀行匯率」或「輸入實際交易匯率」</li><li>系統以 ROUND(VND ÷ 匯率, 2) 換算 USD</li><li>實際交易匯率與帳上匯率差額列 4175 匯兌損益（待會計確認）</li></ol></div>
 <div class="card"><h2>相關流程</h2><div class="btns"><span class="note">本頁無對應主要流程。</span></div></div>
 </div>
-<div class="card"><h2>畫面示意 <span class="note">（欄位僅示意，正式欄位於需求訪談確認）</span></h2><table class="mock"><tr><th>編號</th><th>名稱／摘要</th><th>狀態</th><th>建立人</th><th>最後異動</th></tr><tr><td>—</td><td>示意資料</td><td>—</td><td>—</td><td>—</td></tr><tr><td>—</td><td>示意資料</td><td>—</td><td>—</td><td>—</td></tr><tr><td>—</td><td>示意資料</td><td>—</td><td>—</td><td>—</td></tr></table></div>
 <div class="stepnav"><a class="btn" href="../cmn/cmn-code.html">‹ 上一項：代碼維護</a><a class="btn" href="../cmn/cmn-lang.html">下一項：語系設定（中文／越南文） ›</a></div></main></div>
-<footer class="footer">案號 TS11501001｜胡志明市臺灣學校 人會總系統整合服務案｜網頁雛型 v0.2（僅示意選單與流程，無實際功能）｜寓意科技</footer>
-<script src="../assets/common.js"></script>
+<footer class="footer">案號 TS11501001｜胡志明市臺灣學校 人會總系統整合服務案｜網頁雛型 v0.3（會計、總務主要作業可操作示範；其餘選單與流程僅示意）｜寓意科技</footer>
+<script src="../assets/vendor/xlsx.full.min.js"></script><script src="../assets/seed-data.js"></script><script src="../assets/store.js"></script><script src="../assets/excel.js"></script><script src="../assets/i18n.js"></script><script src="../assets/common.js"></script><script src="../assets/pages/page-util.js"></script><script src="../assets/pages/fx.js"></script>
 </body></html>

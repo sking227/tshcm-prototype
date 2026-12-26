@@ -11,8 +11,8 @@
 <p><a class="btn" href="../ga/ga-ast-change.html">開啟對應畫面：資產異動（領用／移轉／維修／報廢／出售） ↗</a></p></div>
 <div class="card"><h2>本流程對應需求</h2><a class="tag" href="../coverage.html#r-2-2-4" title="財產主檔建立、維護與盤點等履歷作業">2.2-4</a><a class="tag" href="../coverage.html#r-GA-006" title="資產盤點：手機掃描 QR Code，產生盤點清冊、盤盈盤虧與異常清單">GA-006</a><a class="tag" href="../coverage.html#r-GA-007" title="資產異動單：領用、借用、移轉、維修、報廢、出售或處分全程履歷">GA-007</a><p class="note">流程僅示意主要關卡；正式簽核層級、金額級距於需求訪談後由「簽核流程設定」維護。</p></div>
 </div>
-<div class="card"><h2>畫面示意</h2><table class="mock"><tr><th>欄位</th><th>內容</th></tr><tr><td>單號</td><td>示意資料（自動編號）</td></tr><tr><td>目前關卡</td><td>異動核准（單位主管、總務）</td></tr><tr><td>動作</td><td><button class="btn" data-proto="送出">送出</button> <button class="btn" data-proto="退回">退回</button></td></tr></table></div>
+<div class="card"><h2>畫面示意</h2><table class="mock"><tr><th>欄位</th><th>內容</th></tr><tr><td>單號</td><td>示意資料（自動編號）</td></tr><tr><td>目前關卡</td><td>異動核准（單位主管、總務）</td></tr><tr><td>動作</td><td><div style="margin:3px 0"><span class="tag">單位主管・中間關卡</span> <button class="btn ok" data-proto="通過">通過</button> <span class="note">中間關卡不可否決，只能通過＋備註</span></div><div style="margin:3px 0"><span class="tag ok">總務・最後一關</span> <button class="btn ok" data-proto="通過">通過</button> <button class="btn danger" data-proto="否決">否決</button> <span class="note">否決須填備註</span></div></td></tr><tr><td>備註</td><td><textarea class="input" rows="2" placeholder="本關備註（每一關都有備註欄，簽核歷程顯示各關結果與備註）"></textarea></td></tr><tr><td>簽核規則</td><td><span class="note">簽核動作只有「通過」「否決」（規則 1）。否決後原單狀態「已否決（總務否決）」結案、不可再編輯；申請人「重新開單」，新單顯示原單號與各關備註歷程。</span></td></tr></table></div>
 <div class="stepnav"><a id="step-prev" class="btn" href="fl-ga-asset-2.html">‹ 上一步</a><a id="step-next" class="btn primary" href="fl-ga-asset-4.html">下一步 ›</a></div></main></div>
-<footer class="footer">案號 TS11501001｜胡志明市臺灣學校 人會總系統整合服務案｜網頁雛型 v0.2（僅示意選單與流程，無實際功能）｜寓意科技</footer>
-<script src="../assets/common.js"></script>
+<footer class="footer">案號 TS11501001｜胡志明市臺灣學校 人會總系統整合服務案｜網頁雛型 v0.3（會計、總務主要作業可操作示範；其餘選單與流程僅示意）｜寓意科技</footer>
+<script src="../assets/vendor/xlsx.full.min.js"></script><script src="../assets/seed-data.js"></script><script src="../assets/store.js"></script><script src="../assets/excel.js"></script><script src="../assets/i18n.js"></script><script src="../assets/common.js"></script>
 </body></html>

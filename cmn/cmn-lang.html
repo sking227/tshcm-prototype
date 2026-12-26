@@ -9,13 +9,15 @@
 <div class="card"><h2>功能說明</h2><p>Web 介面與 APP 的中文（正體）／越南文切換與個人語系偏好；法規報表維持中文；可擴充英文。</p><p class="note">標書規格摘要：共通平台：單一入口、權限分流。</p><p class="note">來源：原總務「單一入口與語系設定」（語系部分）（v0.2 移入共用平台）。</p></div>
 <div class="card"><h2>對應需求編號</h2><table class="mock"><tr><th>編號</th><th>需求名稱</th><th>模組</th></tr><tr><td><a class="tag" href="../coverage.html#r-CMN-009" title="Web 介面中文／越南文切換（法規報表維持中文）">CMN-009</a></td><td>Web 介面中文／越南文切換（法規報表維持中文）</td><td>共用</td></tr></table><p class="note">點編號可跳到「需求覆蓋」頁對應列。</p><p class="note"><b>CMN-009</b>：同時承接需求表 3.1-2 的全平台雙語部分</p></div>
 </div>
-<div class="card"><h2>主要按鈕</h2><div class="btns"><button class="btn primary" data-proto="新增">新增</button><button class="btn" data-proto="查詢">查詢</button><button class="btn" data-proto="修改">修改</button><button class="btn" data-proto="停用／刪除">停用／刪除</button><button class="btn" data-proto="送審">送審</button><button class="btn" data-proto="匯出 Excel">匯出 Excel</button></div><p class="note">按鈕點了只跳提示「雛型／無功能」。</p></div>
+<div class="card"><h2>介面語系（繁中 / EN）</h2>
+<p>目前語系：<b id="lang-current"></b></p>
+<div class="btns" data-i18n-skip><label class="check"><input type="radio" name="lang-pick" value="zh-Hant"> 繁中</label><label class="check"><input type="radio" name="lang-pick" value="en"> EN</label></div>
+<p class="note">與頂部列「繁中 / EN」切換鈕同步，設定保存在本機（重新整理後保持）。翻譯範圍為導覽列、按鈕、狀態標籤等核心介面文案，業務資料內容不翻譯；APP 與學務後台不提供此切換。越南文介面待後續擴充。</p></div>
 <div class="grid2">
-<div class="card"><h2>主要步驟</h2><ol class="steps"><li>設定查詢條件，或點「新增」</li><li>填寫資料並上傳附件</li><li>儲存，系統檢核必填與格式</li><li>需送審者送出，依流程簽核</li><li>完成後留存異動紀錄</li></ol></div>
+<div class="card"><h2>主要步驟</h2><ol class="steps"><li>選擇「繁中」或「EN」</li><li>介面核心文案即時切換</li><li>設定保存於本機，其他頁面與頂部切換鈕同步</li></ol></div>
 <div class="card"><h2>相關流程</h2><div class="btns"><span class="note">本頁無對應主要流程。</span></div></div>
 </div>
-<div class="card"><h2>畫面示意 <span class="note">（欄位僅示意，正式欄位於需求訪談確認）</span></h2><table class="mock"><tr><th>編號</th><th>名稱／摘要</th><th>狀態</th><th>建立人</th><th>最後異動</th></tr><tr><td>—</td><td>示意資料</td><td>—</td><td>—</td><td>—</td></tr><tr><td>—</td><td>示意資料</td><td>—</td><td>—</td><td>—</td></tr><tr><td>—</td><td>示意資料</td><td>—</td><td>—</td><td>—</td></tr></table></div>
 <div class="stepnav"><a class="btn" href="../cmn/cmn-currency.html">‹ 上一項：幣別與匯率</a><a class="btn" href="../cmn/cmn-flow.html">下一項：表單與簽核流程設定 ›</a></div></main></div>
-<footer class="footer">案號 TS11501001｜胡志明市臺灣學校 人會總系統整合服務案｜網頁雛型 v0.2（僅示意選單與流程，無實際功能）｜寓意科技</footer>
-<script src="../assets/common.js"></script>
+<footer class="footer">案號 TS11501001｜胡志明市臺灣學校 人會總系統整合服務案｜網頁雛型 v0.3（會計、總務主要作業可操作示範；其餘選單與流程僅示意）｜寓意科技</footer>
+<script src="../assets/vendor/xlsx.full.min.js"></script><script src="../assets/seed-data.js"></script><script src="../assets/store.js"></script><script src="../assets/excel.js"></script><script src="../assets/i18n.js"></script><script src="../assets/common.js"></script><script src="../assets/pages/page-util.js"></script><script src="../assets/pages/cmn-lang.js"></script>
 </body></html>
