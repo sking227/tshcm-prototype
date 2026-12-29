@@ -1,4 +1,4 @@
-/* 台校 HCM 網頁雛型 v0.3 — 共用狀態儲存層 window.HCMStore
+/* 台校 HCM 網頁雛型 v0.4 — 共用狀態儲存層 window.HCMStore
  * 規格依據：5.1 儲存層、5.2 PendingVoucher、5.3 七類拋轉、5.4 會計覆核、2.1 簽核規則、4.1～4.7 業務邏輯。
  * localStorage 鍵前綴 hcm.v03.（不動既有 hcm-side）。
  * 動作類函式一律回傳 { ok:true, ... } 或 { ok:false, error:'訊息' }；查詢類函式直接回傳資料（深拷貝）。
@@ -129,10 +129,12 @@
   /* 簽核流程（INFERRED，可於簽核設定頁調整；資料結構不變）。角色以職稱對應 13 位窗口。 */
   function defaultFlows() {
     return {
-      PR:              { steps: ['總務主任', '會計主任', '校長'], note: '一般請購（INFERRED）' },
+      PR:              { steps: ['單位主管','總務主任','會計主任','校長','董事長'], note: '紙本請購單' },
       PR_SIGNED:       { steps: ['會計主任'], note: '已有簽呈：會計確認附件為最後確認關；付款階段校長是否確認待定（OPEN）' },
-      PR_SETTLE:       { steps: ['總務主任', '會計主任', '校長'], note: '請購核銷（INFERRED）' },
-      ADVANCE:         { steps: ['出納組長', '總務主任', '會計主任', '校長'], note: '依銀行預支單簽章欄（S9）' },
+      PR_SETTLE:       { steps: ['驗收','出納組長','總務主任','會計主任','校長'], note: '紙本驗收單' },
+      SIGNED_PAYMENT:  { steps: ['出納組長','總務主任','會計主任','校長'], note: '校長關 OPEN' },
+      PETTY_ADVANCE:   { steps: ['單位主管','出納組長','總務主任'], note: '零用金預支單' },
+      ADVANCE:         { steps: ['單位主管','出納組長', '總務主任', '會計主任', '校長'], note: '依銀行預支單簽章欄（S9）' },
       ADVANCE_CLEAR:   { steps: ['出納組長', '總務主任', '會計主任'], note: '預支沖銷（INFERRED）' },
       PETTY_EXPENSE:   { steps: ['出納組長', '總務主任'], note: '≤ 15,000,000 VND 最後一關總務主任；> 15,000,000 VND 加校長（規則 4.2）' },
       PETTY_REPLENISH: { steps: ['出納組長', '總務主任', '會計主任', '校長'], note: '依「請款」簽核欄（出納組長、總務主任、主辦會計、校長）' },
@@ -218,7 +220,22 @@
     if (!silent) notify({ key: '*', external: false });
     return true;
   }
-  function init() { if (!read('meta')) seedAll(true); }
+  function init() {
+    if (!read('meta')) seedAll(true);
+    const a = read('approvals');
+    if (!a || a.paperVersion) return;
+    const defaults = defaultFlows();
+    const old = {PR:'總務主任,會計主任,校長',PR_SETTLE:'總務主任,會計主任,校長',ADVANCE:'出納組長,總務主任,會計主任,校長'};
+    for (const key of Object.keys(defaults)) {
+      const saved = a.flows[key];
+      if (!saved || saved.steps.join(',') === old[key]) {
+        a.flows[key] = defaults[key];
+        if (saved && saved.note && !/INFERRED|依銀行預支單簽章欄/.test(saved.note)) a.flows[key].note = saved.note;
+      }
+    }
+    a.paperVersion = 4;
+    write('approvals', a, true);
+  }
   function reset() {
     lsKeys().forEach(function (k) { if (k && k.indexOf(PREFIX) === 0 && k !== PREFIX + 'lang') lsDel(k); });
     seedAll(false);
@@ -529,6 +546,7 @@
     if (!canEdit(d)) return { ok: false, error: '單據狀態為「' + d.status + '」，不可編輯。' };
     var p = patch || {};
     ['title', 'requester', 'dept', 'date', 'currency', 'amount', 'fxRate'].forEach(function (k) { if (k in p) d[k] = p[k]; });
+    if (p.attachments) d.attachments = clone(p.attachments);
     if (p.fields) d.fields = Object.assign({}, d.fields, clone(p.fields));
     if ('amount' in p) d.amount = p.amount == null || p.amount === '' ? null : Number(p.amount);
     if ('fxRate' in p) d.fxRate = p.fxRate ? Number(p.fxRate) : null;
@@ -562,6 +580,9 @@
     var flows = (read('approvals') || {}).flows || defaultFlows();
     var key = doc.type;
     if (doc.type === 'PR' && doc.fields && doc.fields.signed) key = 'PR_SIGNED';
+    if (key === 'ADVANCE' && doc.fields.kind === '零用金預支單') key = 'PETTY_ADVANCE';
+    if (key === 'PR_SETTLE' && doc.fields.signedPayment) key = 'SIGNED_PAYMENT';
+    if (key === 'ADVANCE_CLEAR' && doc.fields.prDocNo) key = doc.fields.signedPayment ? 'SIGNED_PAYMENT' : 'PR_SETTLE';
     var steps = clone((flows[key] || { steps: [] }).steps);
     if (doc.type === 'PETTY_EXPENSE') {
       steps = steps.filter(function (s) { return s !== '校長'; });
@@ -570,7 +591,7 @@
     return steps;
   }
   function previewSteps(doc) {
-    return flowFor(doc).map(function (role) { var c = contactByTitle(role); return { role: role, assignee: c ? c.name : '' }; });
+    return flowFor(doc).map(function (role) { var c = contactByTitle(role); return { role: role, assignee: role === '驗收' ? doc.fields.acceptor : c ? c.name : '' }; });
   }
   function getFlows() { return clone((read('approvals') || {}).flows || defaultFlows()); }
   function setFlow(key, steps, note) {
@@ -578,9 +599,118 @@
     write('approvals', a); return { ok: true };
   }
 
+  function live(d) { return d && d.status !== STATUS.REJECTED && d.accStatus !== ACC_REJECTED; }
+  function related(no, type, except) {
+    return listDocs({type}).find(d => d.docNo !== except && d.fields.prDocNo === no && live(d));
+  }
+  function totals(rows, vat, currency) {
+    const digits = currency === 'USD' ? 2 : 0;
+    const filled = n => n != null && n !== '';
+    const valid = n => filled(n) && Number.isFinite(+n) && +n >= 0;
+    if (!rows.length || !valid(vat) || +vat > 100) return {error:'請檢查明細及 VAT 稅率（0～100%）。'};
+    let subtotal = 0;
+    for (const r of rows) {
+      if (!String(r.name || '').trim() || ![r.qty,r.price,r.actual,r.estimate].filter(filled).every(valid) ||
+          !valid(filled(r.actual) ? r.actual : r.estimate)) return {error:'每列須填物品名稱及預估或實際付款金額，數值不可為負。'};
+      subtotal += +(filled(r.actual) ? r.actual : r.estimate);
+    }
+    subtotal = round(subtotal,digits);
+    const tax = round(subtotal * vat / 100,digits);
+    return {subtotal,tax,total:round(subtotal+tax,digits),allActual:rows.every(r => filled(r.actual))};
+  }
+  function checkSpend(pr,usd) {
+    const b = getBudget(pr.fields.budgetAccount);
+    const held = read('budgets').holds[pr.docNo]?.usd || 0;
+    if (!b || !Number.isFinite(usd) || usd > round(b.available + held,2)) return {ok:false,error:'核銷超過可用預算加本單占用，無法送出。'};
+    return {ok:true,extra:round(Math.max(0,usd-held),2)};
+  }
+  function paymentError(f) {
+    if (!(f.rate > 0 && f.vnd > 0) || !f.acceptedAt || !f.expenseDate || !f.bookDate || !f.result ||
+        !Number.isInteger(f.count) || f.count < 0) return '請確認日期、驗收結果、金額、匯率及附件張數。';
+    if (!['零用金','庫存現金','銀行存款'].includes(f.payment)) return '請選擇付款方式。';
+    if (f.payment === '銀行存款' && getAccount(f.bankAccount)?.category !== '銀行') return '請選擇銀行帳戶。';
+    if (f.payment === '零用金' && f.vnd > PETTY_THRESHOLD) return '零用金單筆超過 15,000,000 VND，請改以庫存現金或銀行存款支付';
+  }
+  function recordAcceptance(no, data) {
+    const list = loadDocs(), pr = list.find(d => d.docNo === no);
+    const adv = related(no,'ADVANCE'), clear = related(no,'ADVANCE_CLEAR'), f = clone(data);
+    if (!adv || adv.status !== STATUS.APPROVED || !pr || pr.status !== STATUS.APPROVED || pr.fields.payMethod !== 'ADVANCE' ||
+        (clear && !canEdit(clear)))
+      return {ok:false,error:'請確認預支已通過且尚未送沖銷。'};
+    if (f.acceptor !== pr.fields.acceptor || f.advanceDocNo !== adv.docNo) return {ok:false,error:'驗收人或預支單不符。'};
+    const error = paymentError(f);
+    if (error) return {ok:false,error};
+    const check = checkSpend(pr,toUsd(f.vnd,f.rate));
+    if (!check.ok) return check;
+    f.amount = adv.currency === 'USD' ? toUsd(f.vnd,f.rate) : f.vnd;
+    f.refund = round(adv.amount-f.amount,2);
+    pr.fields.acceptance = f;
+    pr.updatedAt = nowIso();
+    pr.history.push({step:'驗收',action:'登錄',actor:f.acceptor,note:f.result,time:pr.updatedAt});
+    saveDocs(list);
+    return {ok:true};
+  }
+  function validatePaper(d) {
+    const f = d.fields;
+    if (d.type === 'PR') {
+      if (f.fullInvoice && f.payMethod === 'ADVANCE') return '預支案須經驗收沖銷，請取消全額發票同時送。';
+      if (f.rows) {
+        if (f.vat == null || f.vat === '') f.vat = 0;
+        const t = totals(f.rows,f.vat,d.currency);
+        if (t.error || t.total !== d.amount) return t.error || '請購合計不符。';
+      }
+      return;
+    }
+    if (!['ADVANCE','ADVANCE_CLEAR','PR_SETTLE'].includes(d.type)) return;
+    let adv;
+    if (d.type === 'ADVANCE_CLEAR') {
+      if (!(d.amount > 0)) return '核銷金額須大於 0。';
+      adv = getDoc(f.advanceDocNo);
+      if (!live(adv) || adv.type !== 'ADVANCE' || adv.status !== STATUS.APPROVED || adv.currency !== d.currency) return '原預支單尚未通過或幣別不符。';
+      if (listDocs({type:d.type}).some(x => live(x) && x.docNo !== d.docNo && x.fields.advanceDocNo === adv.docNo)) return '已有沖銷單。';
+      f.prDocNo = adv.fields.prDocNo;
+      f.advanceAmount = adv.amount;
+      f.actualAmount = d.amount;
+      f.refund = round(adv.amount-d.amount,2);
+      if (!f.prDocNo) return;
+    }
+    const pr = getDoc(f.prDocNo);
+    if (d.type === 'ADVANCE') {
+      if (!(d.amount > 0)) return '預支金額須為正數。';
+      if (f.payMethod === '匯款' && getAccount(f.bankAccount)?.category !== '銀行') return '請選擇匯款銀行帳戶。';
+      if (f.kind === '零用金預支單' && (d.currency !== 'VND' || d.amount > PETTY_THRESHOLD || f.payMethod !== '現金')) return '零用金預支限越幣現金，最高 15,000,000 VND。';
+      if (!f.prDocNo) return;
+    }
+    if (!live(pr) || pr.type !== 'PR' || pr.status !== STATUS.APPROVED || pr.fields.fullInvoice ||
+        (pr.fields.payMethod === 'ADVANCE') !== (d.type !== 'PR_SETTLE')) return '請購單未通過或付款方式不符。';
+    if (related(pr.docNo,d.type,d.docNo)) return '請購單已有有效預支或核銷單，不可重複。';
+    if (d.type === 'ADVANCE') {
+      if (pr.currency !== d.currency || d.amount > pr.amount) return '預支須與請購同幣別且不可超過請購金額。';
+      return;
+    }
+    if (adv) {
+      const a = pr.fields.acceptance;
+      if (!a || a.advanceDocNo !== adv.docNo || a.amount !== d.amount) return '須先驗收且沖銷金額須與驗收一致。';
+      Object.assign(f,a,{actualAccount:f.actualAccount || a.debitAccount,refundAccount:paymentAccount(a,d.currency)});
+      d.attachments = (a.files || []).concat(f.extraFiles || []);
+      f.count = a.count + (f.extraFiles || []).length;
+      d.fxRate = a.rate;
+      computeAmounts(d);
+    }
+    f.signedPayment = !!pr.fields.signed;
+    f.budgetAccount = pr.fields.budgetAccount;
+    if (f.acceptor !== pr.fields.acceptor || d.currency !== pr.currency || f.rate !== d.fxRate ||
+        (d.currency === 'USD' ? toUsd(f.vnd,f.rate) : f.vnd) !== d.amount) return '請確認指定驗收人、金額及匯率。';
+    const error = paymentError(f);
+    if (error) return error;
+    const c = checkSpend(pr,d.amountUsd);
+    if (!c.ok) return c.error;
+    f.extraHold = c.extra;
+  }
   function validateForSubmit(d) {
     var f = d.fields || {};
     if (d.amount == null || !isFinite(Number(d.amount)) || Number(d.amount) < 0) return '金額須為非負數字。';
+    const paperError = validatePaper(d); if (paperError) return paperError;
     if (d.type === 'PR') {
       if (f.signed && !(d.attachments && d.attachments.length)) return '已勾選「已有簽呈」，請先上傳簽呈掃描檔。';
       if (f.payMethod) { var a = validateAcceptor(f.payMethod, d.requester, f.acceptor); if (!a.ok) return a.error; }
@@ -600,7 +730,7 @@
     var roles = flowFor(d);
     d.steps = roles.map(function (role, idx) {
       var c = contactByTitle(role);
-      return { seq: idx + 1, role: role, assignee: c ? c.name : '', status: '待簽', note: '', time: null, isLast: idx === roles.length - 1 };
+      return { seq: idx + 1, role: role, assignee: role === '驗收' ? d.fields.acceptor : c ? c.name : '', status: '待簽', note: '', time: null, isLast: idx === roles.length - 1 };
     });
     d.history.push({ step: '申請', action: '送出', actor: d.requester || '', note: note || '', time: nowIso() });
     d.status = STATUS.IN_PROGRESS; d.updatedAt = nowIso();
@@ -609,6 +739,7 @@
       var h = holdBudget(d.docNo, d.fields.budgetAccount, d.amountUsd || 0);
       if (!h.ok) return h;
     }
+    if (['PR_SETTLE','ADVANCE_CLEAR'].includes(d.type) && d.fields.extraHold) holdBudget(d.docNo,d.fields.budgetAccount,d.fields.extraHold);
     if (!d.steps.length) return finalizeApproved(d.docNo);
     return { ok: true, doc: getDoc(docNo) };
   }
@@ -639,6 +770,10 @@
   }
   function finalizeApproved(docNo) {
     var l = loadDocs(); var i = findIdx(l, docNo); var d = l[i];
+    if (d.type === 'ADVANCE_CLEAR') {
+      const adv = l.find(x => x.docNo === d.fields.advanceDocNo);
+      if (adv) Object.assign(adv.fields,{clearDate:d.fields.clearDate || d.date,clearAmount:d.amount});
+    }
     d.status = STATUS.APPROVED; d.updatedAt = nowIso(); saveDocs(l);
     var res = { ok: true };
     if (d.type === 'BUDGET_TRANSFER') {
@@ -656,6 +791,7 @@
     var d = l[i]; var s = currentStep(d);
     if (!s) return { ok: false, error: '單據不在簽核中。' };
     if (!s.isLast) return { ok: false, error: '中間關卡只能「通過」並填寫備註；否決限最後一關（' + d.steps[d.steps.length - 1].role + '）。' };
+    if (!String(note || '').trim()) return {ok:false,error:'否決必須填寫備註。'};
     s.status = '否決'; s.note = note || ''; s.time = nowIso(); s.actor = actor || s.assignee;
     d.history.push({ step: s.role, action: '否決', actor: s.actor, note: s.note, time: s.time });
     d.status = STATUS.REJECTED; d.rejectedBy = s.role; d.updatedAt = nowIso();
@@ -731,7 +867,12 @@
     return { ok: ok, debitUsd: dU, creditUsd: cU, debitVnd: dV, creditVnd: cV, error: ok ? null : '借貸不平衡，不可過帳。' };
   }
   function bankAcct(f) { return (f && f.bankAccount) || '112101'; }
-  function payAcct(f) { return f && f.payMethod === '現金' ? '1111' : bankAcct(f); }
+  function paymentAccount(f,currency) {
+    if (f.payment === '零用金') return '1111';
+    if (f.payment === '庫存現金') return currency === 'USD' ? '1112' : '1113';
+    return bankAcct(f);
+  }
+  function payAcct(f) { return f && f.payMethod === '現金' ? (f.bankAccount || '1111') : bankAcct(f); }
   function incomeAccountFor(code) {
     var map = (SEED && SEED.cashIncome.codeMap) || [];
     var c = String(code || '').toUpperCase();
@@ -756,7 +897,7 @@
     var lines = [], summary = src.title || f.summary || '', dept = src.dept || f.unit || '';
     switch (sourceType) {
       case 'PR_SETTLE': /* 1 借 支出科目或 2120，貸 銀行存款 */
-        lines = [L('D', f.debitAccount || f.budgetAccount || '2120', amt, f.deptCode), L('C', bankAcct(f), amt)];
+        lines = [L('D', f.debitAccount || f.budgetAccount || '2120', amt, f.deptCode), L('C', paymentAccount(f,src.currency), amt)];
         summary = (f.reason || src.title || '') + ' ' + (f.prDocNo || src.docNo);
         break;
       case 'ADVANCE': /* 2a 借 116201，貸 銀行／零用金 */
@@ -823,7 +964,13 @@
     var o = opts || {};
     if (!VOUCHER_TYPES[sourceType]) return { ok: false, error: '未知的拋轉類型：' + sourceType };
     var src = typeof doc === 'string' ? getDoc(doc) : doc;
+    if (['PR_SETTLE','ADVANCE','ADVANCE_CLEAR'].includes(sourceType)) {
+      src = src && getDoc(src.docNo);
+      if (!src || src.status !== STATUS.APPROVED || (src.type !== sourceType && !(sourceType==='PR_SETTLE' && src.type==='PR' && src.fields.fullInvoice)))
+        return {ok:false,error:'請先完成來源單簽核。'};
+    }
     if (!src) return { ok: false, error: '找不到來源單據。' };
+    if (src.accStatus === ACC_REJECTED || src.status === STATUS.REJECTED) return {ok:false,error:'否決後須重新開單。'};
     var exist = activeVoucherFor(sourceType, src.docNo);
     if (exist) return { ok: false, error: '來源單據已拋轉傳票：' + exist.voucherId, voucher: clone(exist) };
     var b = buildVoucher(sourceType, src); if (!b) return { ok: false, error: '無法產生分錄。' };
@@ -898,6 +1045,7 @@
     v.history.push({ step: '會計覆核', action: '過帳', note: note || '', time: v.postedAt });
     saveVouchers(l);
     writeBack(v, ACC_POSTED);
+    if (['PR_SETTLE','ADVANCE_CLEAR'].includes(v.sourceType) && getDoc(v.sourceDocNo)?.fields.extraHold) releaseBudget(v.sourceDocNo);
     /* 預算：已占轉已核銷 */
     if (v.sourceKind === 'doc' && v.sourceType === 'PR_SETTLE') {
       var d = getDoc(v.sourceDocNo);
@@ -933,6 +1081,11 @@
     v.history.push({ step: '會計覆核', action: '否決', note: String(note), time: nowIso() });
     saveVouchers(l);
     writeBack(v, ACC_REJECTED);
+    if (v.sourceType === 'ADVANCE_CLEAR') {
+      const list = loadDocs(), clear = getDoc(v.sourceDocNo);
+      const adv = list.find(x => x.docNo === clear.fields.advanceDocNo);
+      if (adv) { delete adv.fields.clearDate; delete adv.fields.clearAmount; saveDocs(list); }
+    }
     if (v.sourceKind === 'doc') releaseBudget(v.sourceDocNo);
     return { ok: true, voucher: getVoucher(id) };
   }
@@ -1011,6 +1164,7 @@
   init();
 
   window.HCMStore = {
+    related, totals, checkSpend, recordAcceptance, paymentError, paymentAccount,
     PREFIX: PREFIX, KEYS: KEYS.slice(), TYPES: clone(TYPES), VOUCHER_TYPES: clone(VOUCHER_TYPES), STATUS: clone(STATUS), V_STATUS: clone(V_STATUS),
     ACC_POSTED: ACC_POSTED, ACC_REJECTED: ACC_REJECTED, PETTY_THRESHOLD: PETTY_THRESHOLD, PAY_METHODS: clone(PAY_METHODS),
     /* 基礎 */

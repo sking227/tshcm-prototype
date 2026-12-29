@@ -1,4 +1,4 @@
-/* 台校 HCM v0.3 — ga/ga-pr-apply.html 請購申請（規格 2.2 已簽呈、4.1 預算、4.3 付款方式與驗收人、5.3-1 全額發票同時送）
+/* 台校 HCM v0.4 — ga/ga-pr-apply.html 請購申請（規格 2.2 已簽呈、4.1 預算、4.3 付款方式與驗收人、5.3-1 全額發票同時送）
  * 第 3 切片：表單、預算即時檢核、驗收人檢核、簽呈附件（模擬上傳）、送出占用預算、簽核（通過／否決／重新開單）。 */
 (function () {
   'use strict';
@@ -61,7 +61,30 @@
     return c && !c.ok ? c.error : null;
   }
 
+  const keys = ['name','description','qty','unit','price','estimate','actual'];
+  function addRow(data={}) {
+    const tr = $('pr-lines').insertRow();
+    keys.forEach((k,i) => {
+      const input = document.createElement('input');
+      input.type = [2,4,5,6].includes(i) ? 'number' : 'text';
+      input.min = 0; input.step = 'any';
+      input.style.minWidth = [2,3].includes(i) ? '52px' : '110px';
+      input.setAttribute('aria-label',tr.closest('table').tHead.rows[0].cells[i].textContent);
+      input.name = k; input.value = data[k] ?? '';
+      tr.insertCell().append(input);
+    });
+    tr.insertCell();
+    tr.insertCell().innerHTML = '<button type="button" class="btn sm">移除</button>';
+  }
+  function rows() {
+    return Array.from($('pr-lines').rows,tr => Object.fromEntries(keys.map((k,i)=>[k,tr.cells[i].firstChild.value])));
+  }
   function refresh() {
+    const cur = $('pr-currency').value, t = S.totals(rows(),$('vat').value,cur);
+    for (const tr of $('pr-lines').rows) tr.cells[7].textContent = cur;
+    for (const k of ['subtotal','tax','total']) $(k).textContent = t.error ? '—' : F.num(t[k],cur==='USD'?2:0);
+    $('pr-amount').value = t.total ?? '';
+    $('receipt').textContent = t.allActual ? '已有收據或合法憑證：可勾選已有全額發票，請購與核銷同時送' : '';
     var req = $('pr-requester').value;
     var r = rateInfo(), usd = amountUsd();
     $('pr-usd').value = usd == null ? '' : isNaN(usd) ? '金額格式錯誤' : F.usd(usd) + ($('pr-currency').value === 'VND' ? '（匯率 ' + F.num(r.rate, 0) + '，' + r.source + '）' : '');
@@ -80,7 +103,7 @@
       title: $('pr-reason').value.trim(), requester: req, dept: $('pr-dept').value.trim(), date: $('pr-date').value || S.today(),
       currency: cur, amount: $('pr-amount').value === '' ? null : Number($('pr-amount').value), fxRate: cur === 'VND' ? r.rate : null,
       fields: {
-        reason: $('pr-reason').value.trim(), items: $('pr-items').value.trim(), budgetAccount: $('pr-budget').value, debitAccount: $('pr-budget').value,
+        reason: $('pr-reason').value.trim(), purpose:$('pr-purpose').value.trim(), rows:rows(), vat:$('vat').value, budgetAccount: $('pr-budget').value, debitAccount: $('pr-budget').value,
         payMethod: pm, payMethodLabel: S.PAY_METHODS[pm], acceptor: pm === 'GA_BUY' ? req : $('pr-acceptor').value,
         signed: $('pr-signed').checked, fullInvoice: $('pr-full-invoice').checked,
         bank: $('pr-bank').value, actualRate: $('pr-actual-rate').value, rateDate: $('pr-date').value, rateSource: cur === 'VND' ? r.source : '', bankAccount: $('pr-pay-account').value
@@ -121,9 +144,13 @@
 
   function validate() {
     var x = formData();
+    if (!$('pr-date').value) return '請填寫申請日期。';
     if (!x.requester) return '請選擇請購人。';
     if (!x.title) return '請填寫請購事由。';
+    if (x.fields.fullInvoice && x.fields.payMethod==='ADVANCE') return '預支案請取消全額發票同時送，改由驗收後沖銷。';
     if (!x.fields.budgetAccount) return '請選擇預算科目。';
+    if (!x.dept || !x.fields.purpose) return '請填寫請購單位及預算書名稱與用途別。';
+    const t = S.totals(x.fields.rows,x.fields.vat,x.currency); if (t.error) return t.error;
     if (x.amount == null || !(x.amount >= 0)) return '請輸入預估金額。';
     var a = acceptorRule(); if (a) return a;
     if (x.fields.signed) { var d = draftNo ? S.getDoc(draftNo) : null; if (!d || !d.attachments.length) return '已勾選「已有簽呈」，請先上傳簽呈掃描檔。'; }
@@ -143,7 +170,9 @@
   function loadForm(d) {
     var f = d.fields || {}; draftNo = d.docNo; fillSelects();
     $('pr-date').value = d.date || S.today(); $('pr-requester').value = d.requester || ''; fillAcceptor();
-    $('pr-dept').value = d.dept || ''; $('pr-reason').value = f.reason || d.title || ''; $('pr-items').value = f.items || '';
+    $('pr-dept').value = d.dept || ''; $('pr-reason').value = f.reason || d.title || ''; $('pr-purpose').value = f.purpose || [f.budgetAccount,S.getBudget(f.budgetAccount)?.name].join('-');
+    $('pr-lines').replaceChildren(); (f.rows || [{name:f.items || d.title,estimate:d.amount}]).forEach(addRow);
+    $('vat').value = f.vat ?? 0;
     $('pr-budget').value = f.budgetAccount || ''; $('pr-currency').value = d.currency || 'VND'; $('pr-amount').value = d.amount == null ? '' : d.amount;
     $('pr-bank').value = f.bank || ''; $('pr-actual-rate').value = f.actualRate || ''; if (f.bankAccount) $('pr-pay-account').value = f.bankAccount;
     setPayMethod(f.payMethod); $('pr-acceptor').value = f.acceptor || '';
@@ -151,24 +180,17 @@
     showDocNo(d); err(''); refresh();
   }
   function resetForm() {
-    draftNo = null; $('pr-form').reset(); $('pr-date').value = S.today(); setPayMethod('SELF');
+    draftNo = null; $('pr-form').reset(); $('pr-lines').replaceChildren(); addRow(); $('pr-date').value = S.today(); setPayMethod('SELF');
     $('pr-preview').hidden = true; showDocNo(null); err(''); refresh();
   }
 
   function nextStepHtml(d) {
-    if (d.type !== 'PR') return '';
-    var f = d.fields || {};
-    if (d.status !== S.STATUS.APPROVED) return '';
-    if (f.fullInvoice) return '<div class="banner ok">已有全額發票：請購與核銷同時送，已拋轉核銷傳票至會計覆核（' + P.voucherBadges(d.docNo) + '）。</div>';
-    var h = '<div class="banner info"><b>下一步</b>：';
-    if (f.signed) h += '已簽呈案件，會計已確認附件 → <a href="ga-pay.html?docNo=' + encodeURIComponent(d.docNo) + '">進入付款階段</a>。';
-    else if (f.payMethod === 'ADVANCE') h += '② 預支 → <a href="ga-advance.html?pr=' + encodeURIComponent(d.docNo) + '">填寫預支單</a>；購買後 <a href="ga-po-accept.html?pr=' + encodeURIComponent(d.docNo) + '">驗收</a>，再交單據銷帳（預支沖銷）。';
-    else h += (f.payMethod === 'GA_BUY' ? '③ 總務代買，' : '① 自購（墊付），') + '購買後 <a href="ga-po-accept.html?pr=' + encodeURIComponent(d.docNo) + '">驗收並送核銷</a>。';
-    return h + '</div>';
+    return P.paperChain(d);
   }
   function extraKv(d) {
     var f = d.fields || {};
-    return '<dt>請購事由</dt><dd>' + esc(f.reason || '') + '</dd>' + (f.items ? '<dt>品項／規格</dt><dd>' + esc(f.items) + '</dd>' : '') +
+    return '<dt>預算書名稱及用途別</dt><dd>'+esc(f.purpose || '')+'</dd><dt>明細</dt><dd>' +
+      (f.rows || []).map(r=>esc([r.name,r.description,r.qty+r.unit,r.actual || r.estimate,d.currency].join(' '))).join('<br>')+'　VAT '+esc(f.vat || 0)+'%</dd>' + '<dt>請購事由</dt><dd>' + esc(f.reason || '') + '</dd>' + (f.items ? '<dt>品項／規格</dt><dd>' + esc(f.items) + '</dd>' : '') +
       '<dt>預算科目</dt><dd>' + esc(f.budgetAccount + ' ' + S.accountName(f.budgetAccount)) + '</dd><dt>付款方式</dt><dd>' + esc(S.PAY_METHODS[f.payMethod] || '') + '</dd>' +
       '<dt>驗收人</dt><dd>' + esc(f.acceptor || '') + '</dd><dt>已有簽呈</dt><dd>' + (f.signed ? '是（會計主任確認附件）' : '否') + '</dd><dt>全額發票同時送</dt><dd>' + (f.fullInvoice ? '是' : '否') + '</dd>';
   }
@@ -204,6 +226,25 @@
   function renderAll() { fillSelects(); refresh(); renderList(); renderDetail(); }
 
   document.addEventListener('DOMContentLoaded', function () {
+    $('pr-budget').onchange = () => {
+      const b = S.getBudget($('pr-budget').value);
+      $('pr-purpose').value = b ? b.account+'-'+b.name : '';
+    };
+    $('pr-add').onclick = () => {addRow(); refresh();};
+    $('pr-lines').onclick = e => {
+      if (!e.target.closest('button')) return;
+      e.target.closest('tr').remove();
+      if (!$('pr-lines').rows.length) addRow();
+      refresh();
+    };
+    $('pr-lines').oninput = e => {
+      if (['qty','price'].includes(e.target.name)) {
+        const cells = e.target.closest('tr').cells, q = cells[2].firstChild.value, price = cells[4].firstChild.value;
+        cells[5].firstChild.value = q && price ? S.round(q*price,$('pr-currency').value==='USD'?2:0) : '';
+      }
+      refresh();
+    };
+    $('vat').oninput = refresh;
     fillSelects(); resetForm();
     $('pr-requester').addEventListener('change', function () {
       var c = S.contacts().filter(function (x) { return x.name === $('pr-requester').value; })[0];

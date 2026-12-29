@@ -196,7 +196,24 @@
   }
   function stamp() { var d = new Date(); return S.fmt.date(d).replace(/-/g, '') + '-' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2); }
 
+  function printLink(no,label='列印黏存單／請購單') {
+    return '<a class="btn sm" href="ga-pr-print.html?docNo='+encodeURIComponent(no)+'">'+label+'</a>';
+  }
+  function paperChain(pr) {
+    const no = pr.docNo, f = pr.fields, q = encodeURIComponent(no);
+    const adv = S.related(no,'ADVANCE'), isAdv = f.payMethod === 'ADVANCE';
+    const type = isAdv ? 'ADVANCE_CLEAR' : 'PR_SETTLE';
+    const st = f.fullInvoice ? pr : S.related(no,type) || S.listDocs({type}).reverse().find(x=>x.fields.prDocNo===no);
+    const segment = (label,doc,url,state) => '<a href="'+url+'">'+label+' · '+esc(doc ? S.statusLabel(doc) : state)+'</a>';
+    const chain = [segment('請購',pr,'ga-pr-apply.html?docNo='+q)];
+    if (isAdv) chain.push(segment('預支',adv,'ga-advance.html?'+(adv?'docNo='+encodeURIComponent(adv.docNo):'pr='+q),'待申請'));
+    if (!f.fullInvoice) chain.push(segment('驗收',null,'ga-po-accept.html?pr='+q,f.acceptance?.acceptedAt || st?.fields.acceptedAt || '待登錄'));
+    chain.push(segment(f.fullInvoice?'全額發票同送':'黏存單／核銷',st,st ? docUrl(st) : isAdv && adv ? 'ga-advance.html?clear='+encodeURIComponent(adv.docNo) : 'ga-po-accept.html?pr='+q,'待送出'));
+    chain.push(st?.voucherIds.length ? '會計傳票 '+voucherBadges(st.docNo) : '<a href="../acc/acc-review.html">會計傳票 · 待拋轉</a>');
+    return '<div class="banner info">'+chain.join(' → ')+'</div>'+printLink(no);
+  }
   window.HCMPage = {
+    printLink, paperChain,
     $: $, esc: esc, opt: opt, statusHtml: statusHtml, accStatusHtml: accStatusHtml, voucherLink: voucherLink, voucherHtml: voucherHtml,
     stepsHtml: stepsHtml, historyHtml: historyHtml, setupApproveBox: setupApproveBox, param: param, sum: sum,
     toast: toast, rel: rel, docUrl: docUrl, docLink: docLink, vLink: vLink, voucherBadges: voucherBadges,

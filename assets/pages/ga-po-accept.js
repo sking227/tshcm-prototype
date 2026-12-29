@@ -1,4 +1,4 @@
-/* 台校 HCM v0.3 — ga/ga-po-accept.html 驗收與結案（規格 4.3 驗收人不可自驗、5.3-1 請購核銷拋轉）
+/* 台校 HCM v0.4 — ga/ga-po-accept.html 驗收與結案（規格 4.3 驗收人不可自驗、5.3-1 請購核銷拋轉）
  * 驗收完成 → 產生 PR_SETTLE（請購核銷）單並送簽；最後一關通過由 HCMStore 拋轉待覆核傳票。
  * ② 預支案：驗收後以「預支沖銷」（ga-advance.html）銷帳，不另產生請購核銷單。 */
 (function () {
@@ -8,14 +8,16 @@
   var selected = null;
 
   function settleOf(prNo) {
-    return S.listDocs({ type: 'PR_SETTLE' }).filter(function (d) { return d.fields.prDocNo === prNo && d.status !== S.STATUS.REJECTED && d.accStatus !== S.ACC_REJECTED; })[0] || null;
+    const st = S.related(prNo,'PR_SETTLE') || S.related(prNo,'ADVANCE_CLEAR');
+    return st && !S.canEdit(st) ? st : null;
   }
   function pendingPRs() {
     return S.listDocs({ type: 'PR', status: S.STATUS.APPROVED }).filter(function (d) { return !d.fields.fullInvoice; });
   }
   function accState(pr) {
     var s = settleOf(pr.docNo);
-    if (s) return { done: true, html: '已送核銷 ' + P.docLink(s.docNo) + ' ' + P.statusHtml(s) };
+    if (s) return { done: true, html: esc([s.fields.acceptedAt,s.fields.acceptor,s.fields.result || s.fields.acceptResult].join(' '))+' 已送核銷 ' + P.docLink(s.docNo) + ' ' + P.statusHtml(s) };
+    if (pr.fields.acceptance) return {done:false,html:'已登錄 '+esc(pr.fields.acceptance.acceptedAt)+' <a href="ga-advance.html?clear='+encodeURIComponent(pr.fields.acceptance.advanceDocNo)+'">前往沖銷</a>'};
     if (pr.fields.payMethod === 'ADVANCE') return { done: false, html: '<span class="status pending">待驗收</span><br><span class="note">② 預支案驗收後至 <a href="ga-advance.html?pr=' + encodeURIComponent(pr.docNo) + '">預支單沖銷</a></span>' };
     return { done: false, html: '<span class="status pending">待驗收</span>' };
   }
@@ -25,7 +27,7 @@
       (list.length ? list.map(function (d) {
         var st = accState(d), f = d.fields;
         return '<tr><td>' + P.docLink(d.docNo) + '</td><td>' + esc(d.requester) + '</td><td>' + esc(d.title) + (f.signed ? ' <span class="tag">已簽呈</span>' : '') + '</td><td>' + esc(S.PAY_METHODS[f.payMethod] || '') + '</td><td>' + esc(f.acceptor || '') + '</td>' +
-          '<td>' + esc(f.budgetAccount + ' ' + S.accountName(f.budgetAccount)) + '</td><td class="num">' + (d.currency === 'USD' ? F.usd(d.amount) + ' USD' : F.vnd(d.amount) + ' VND') + '</td><td>' + st.html + '</td>' +
+          '<td>' + esc(f.budgetAccount + ' ' + S.accountName(f.budgetAccount)) + '</td><td class="num">' + (d.currency === 'USD' ? F.usd(d.amount) + ' USD' : F.vnd(d.amount) + ' VND') + '</td><td>' + st.html + P.printLink(d.docNo) + '</td>' +
           '<td>' + (st.done ? '' : '<button type="button" class="btn sm" data-pick="' + esc(d.docNo) + '">驗收</button>') + '</td></tr>';
       }).join('') : '<tr><td colspan="9" class="note">目前沒有待驗收的請購單（請購單通過最後一關後出現於此）。</td></tr>') + '</tbody></table>';
   }
@@ -44,12 +46,35 @@
   function onPick() {
     var pr = $('ac-pr').value ? S.getDoc($('ac-pr').value) : null;
     $('ac-error').textContent = '';
-    if (!pr) { $('ac-pr-label').textContent = ''; $('ac-cur').textContent = ''; return; }
+    if (!pr) {
+      $('ac-form').reset(); $('ac-flow').replaceChildren(); $('warning').hidden=true;
+      $('saved-files').textContent=$('ac-pr-label').textContent=$('ac-cur').textContent='';
+      return;
+    }
     var f = pr.fields;
     $('ac-acceptor').value = f.acceptor || '';
-    $('ac-amount').value = pr.amount; $('ac-cur').textContent = '（' + pr.currency + '）';
-    $('ac-debit').value = f.debitAccount || f.budgetAccount || '';
-    if (f.bankAccount) $('ac-bank').value = f.bankAccount;
+    const adv = S.related(pr.docNo,'ADVANCE'), old = previous(pr.docNo);
+    const saved = f.acceptance || old?.fields || {};
+    const rate = saved.rate || pr.fxRate || S.resolveRate({}).rate;
+    $('rate').value = rate;
+    $('ac-amount').value = saved.vnd ?? (pr.currency==='USD' ? S.round(pr.amount*rate,0) : pr.amount);
+    $('ac-cur').textContent = '（原幣 '+pr.currency+'）';
+    $('ac-debit').value = saved.debitAccount || f.debitAccount || f.budgetAccount;
+    $('ac-bank').value = saved.bankAccount || f.bankAccount || '';
+    $('ac-date').value = saved.acceptedAt || S.today();
+    $('ac-result').value = saved.result || saved.acceptResult || '';
+    $('advanceDate').value = adv?.date || saved.advanceDate || '';
+    $('advanceAmount').value = adv?.amount ?? saved.advanceAmount ?? '';
+    $('advanceDate').readOnly = $('advanceAmount').readOnly = !!adv;
+    $('expenseDate').value = saved.expenseDate || S.today();
+    $('bookDate').value = saved.bookDate || S.today();
+    $('files').value = '';
+    savedFiles = saved.files || old?.attachments || [];
+    $('saved-files').textContent = savedFiles.map(x=>x.name).join('、') + (savedFiles.length?'（重選可替換）':'');
+    $('count').value = saved.count ?? savedFiles.length;
+    $('ac-form').elements.payment.value = saved.payment || '銀行存款';
+    $('ac-flow').innerHTML = (f.signed?'已簽呈付款，校長關 OPEN：':'經辦送出 → ') + P.stepsHtml(S.previewSteps({type:'PR_SETTLE',fields:{signedPayment:f.signed,acceptor:f.acceptor}})) + P.printLink(pr.docNo);
+    calculate();
     $('ac-pr-label').textContent = pr.docNo + '・' + (S.PAY_METHODS[f.payMethod] || '') + '・請購人 ' + pr.requester + '・指定驗收人 ' + (f.acceptor || '');
     $('ac-submit').textContent = f.payMethod === 'ADVANCE' ? '驗收完成（轉預支沖銷）' : '驗收完成並送核銷';
     check();
@@ -66,29 +91,59 @@
     $('ac-acceptor').closest('.field').classList.toggle('invalid', !!e);
     return e;
   }
+  let savedFiles = [];
+  function previous(no) {
+    return S.listDocs({type:'PR_SETTLE'}).reverse().find(x=>x.fields.prDocNo===no);
+  }
+  function calculate() {
+    const pr = S.getDoc($('ac-pr').value);
+    if (!pr) return;
+    const vnd = +$('ac-amount').value, rate = +$('rate').value, usd = S.toUsd(vnd,rate);
+    const amount = pr.currency === 'USD' ? usd : vnd;
+    const advanceAmount = $('advanceAmount').value === '' ? null : +$('advanceAmount').value;
+    const refund = advanceAmount == null ? null : S.round(advanceAmount-amount,2);
+    $('usd').value = F.usd(usd);
+    $('refund').value = refund == null ? '—' : (refund>0?'應繳回 ':refund<0?'應補付 ':'剛好 ')+F.num(Math.abs(refund),pr.currency==='USD'?2:0)+' '+pr.currency;
+    const c = S.checkSpend(pr,usd);
+    $('warning').hidden = c.ok && !c.extra;
+    $('warning').textContent = c.error || '超出原占用 '+F.usd(c.extra)+' USD，送出時將加占差額。';
+    const payment = $('ac-form').elements.payment.value;
+    $('ac-bank').disabled = payment !== '銀行存款';
+    return {vnd,rate,usd,amount,advanceAmount,refund,payment};
+  }
   function submit() {
-    var e = check(); var pr = $('ac-pr').value ? S.getDoc($('ac-pr').value) : null;
-    var amt = $('ac-amount').value;
-    if (!e && (amt === '' || !(Number(amt) >= 0))) e = '請輸入實際金額。';
-    if (!e && !$('ac-date').value) e = '請輸入驗收日期。';
-    if (!e && settleOf(pr.docNo)) e = '此請購單已驗收並送核銷：' + settleOf(pr.docNo).docNo + '。';
-    if (e) { $('ac-error').textContent = e; P.toast(e); return; }
-    var f = pr.fields;
+    const pr = S.getDoc($('ac-pr').value);
+    const fail = msg => { $('ac-error').textContent = msg; P.toast(msg); };
+    const error = check(); if (error) return fail(error);
+    if (settleOf(pr.docNo)) return fail('已送核銷，請重新整理。');
+    const files = $('files').files.length ? Array.from($('files').files,S.attachmentMeta) : savedFiles;
+    const f = {...calculate(),prDocNo:pr.docNo,acceptor:$('ac-acceptor').value,acceptedAt:$('ac-date').value,
+      result:$('ac-result').value.trim(),advanceDate:$('advanceDate').value,bookDate:$('bookDate').value,
+      expenseDate:$('expenseDate').value,count:$('count').valueAsNumber,bankAccount:$('ac-bank').disabled?'':$('ac-bank').value,
+      debitAccount:$('ac-debit').value || pr.fields.budgetAccount,reason:pr.title,payMethod:pr.fields.payMethod};
+    if (f.advanceAmount != null && (f.advanceAmount < 0 || !f.advanceDate)) return fail('請確認預支日期及金額。');
+    const problem = S.paymentError(f) || S.checkSpend(pr,f.usd).error;
+    if (problem) return fail(problem);
     if (f.payMethod === 'ADVANCE') {
-      P.toast('驗收完成：② 預支案請至預支單辦理沖銷（交單據銷帳）');
-      location.href = 'ga-advance.html?pr=' + encodeURIComponent(pr.docNo) + '&accepted=' + encodeURIComponent($('ac-date').value);
+      f.advanceDocNo = S.related(pr.docNo,'ADVANCE')?.docNo;
+      const r = S.recordAcceptance(pr.docNo,{...f,files});
+      if (!r.ok) return fail(r.error);
+      location.href = 'ga-advance.html?clear='+encodeURIComponent(f.advanceDocNo);
       return;
     }
-    var c = S.createDoc('PR_SETTLE', {
-      title: pr.title, requester: pr.requester, dept: pr.dept, date: $('ac-date').value, currency: pr.currency, amount: Number(amt), fxRate: pr.fxRate,
-      fields: { prDocNo: pr.docNo, budgetAccount: f.budgetAccount, debitAccount: $('ac-debit').value || f.budgetAccount, acceptor: $('ac-acceptor').value, acceptedAt: $('ac-date').value,
-        acceptResult: $('ac-result').value.trim(), reason: f.reason || pr.title, payMethod: f.payMethod, bankAccount: $('ac-bank').value, summary: pr.title }
-    });
-    if (!c.ok) { $('ac-error').textContent = c.error; return; }
-    var r = S.submit(c.doc.docNo, '驗收完成：' + ($('ac-result').value.trim() || '驗收合格'));
-    if (!r.ok) { $('ac-error').textContent = r.error; return; }
-    P.toast('驗收完成，已送出請購核銷單 ' + c.doc.docNo);
-    selected = c.doc.docNo; $('ac-form').reset(); $('ac-date').value = S.today(); renderAll();
+    const data = {title:pr.title,requester:pr.requester,dept:pr.dept,date:f.bookDate,currency:pr.currency,
+      amount:f.amount,fxRate:f.rate,fields:f,attachments:files};
+    let old = previous(pr.docNo);
+    if (S.canReopen(old)) old = S.reopen(old.docNo).doc;
+    const c = S.canEdit(old) ? S.updateDoc(old.docNo,data) : S.createDoc('PR_SETTLE',data);
+    if (!c.ok) return fail(c.error);
+    const r = S.submit(c.doc.docNo,f.result);
+    if (!r.ok) return fail(r.error);
+    selected = r.doc.docNo;
+    P.toast('已送出核銷單 '+selected);
+    $('ac-form').reset(); $('ac-flow').replaceChildren(); $('warning').hidden = true;
+    $('saved-files').textContent = $('ac-pr-label').textContent = $('ac-error').textContent = '';
+    renderAll();
   }
   function renderList() {
     var list = S.listDocs({ type: 'PR_SETTLE' }).reverse();
@@ -106,8 +161,8 @@
   function renderDetail() {
     var d = selected ? S.getDoc(selected) : null; $('ac-detail-card').hidden = !d; if (!d) return;
     P.mountDocPanel('ac-detail', d.docNo, {
-      extraKv: function (x) { return '<dt>請購單</dt><dd>' + P.docLink(x.fields.prDocNo) + '</dd><dt>驗收人</dt><dd>' + esc(x.fields.acceptor || '') + '（' + esc(x.fields.acceptedAt || '') + '）</dd><dt>驗收結果</dt><dd>' + esc(x.fields.acceptResult || '—') + '</dd>'; },
-      onReopen: function (nd) { var r = S.submit(nd.docNo, '重新開單送核銷'); selected = nd.docNo; if (!r.ok) P.toast(r.error); renderAll(); },
+      extraKv: function (x) { return '<dt>請購單</dt><dd>' + P.docLink(x.fields.prDocNo) + '</dd><dt>驗收人</dt><dd>' + esc(x.fields.acceptor || '') + '（' + esc(x.fields.acceptedAt || '') + '）</dd><dt>驗收結果</dt><dd>' + esc(x.fields.result || x.fields.acceptResult || '—') + '</dd>'; },
+      onReopen: nd => location.href='ga-po-accept.html?pr='+encodeURIComponent(nd.fields.prDocNo),
       onChange: function () { renderAll(); }
     });
   }
@@ -116,6 +171,8 @@
   document.addEventListener('DOMContentLoaded', function () {
     $('ac-date').value = S.today();
     renderAll();
+    $('ac-form').oninput = calculate;
+    $('files').onchange = () => $('count').value = $('files').files.length || savedFiles.length;
     $('ac-pr').addEventListener('change', onPick);
     $('ac-acceptor').addEventListener('change', check);
     $('ac-submit').addEventListener('click', submit);
@@ -123,7 +180,13 @@
       var b = e.target.closest('[data-pick]'); if (!b) return;
       $('ac-pr').value = b.getAttribute('data-pick'); onPick(); $('ac-form-card').scrollIntoView({ behavior: 'smooth' });
     });
-    var pr = P.param('pr'); if (pr) { fillForm(); $('ac-pr').value = pr; onPick(); }
+    var pr = P.param('pr');
+    if (pr) {
+      fillForm(); $('ac-pr').value = pr; onPick();
+      const st = settleOf(pr);
+      if (st) { selected=st.docNo; renderDetail(); $('ac-detail-card').scrollIntoView(); }
+      else if ($('ac-pr').value) $('ac-form-card').scrollIntoView();
+    }
     var q = P.param('docNo'); if (q && S.getDoc(q)) { selected = q; renderList(); renderDetail(); }
     S.onChange(function () { renderPending(); renderList(); renderDetail(); });
   });

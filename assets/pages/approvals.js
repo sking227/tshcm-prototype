@@ -8,13 +8,13 @@
   var S = window.HCMStore, P = window.HCMPage; if (!S || !P) return;
   var F = S.fmt, $ = P.$, esc = P.esc, opt = P.opt;
   var MODE = document.body.getAttribute('data-ap') || 'todo';
-  var ACC_KEYS = ['PR', 'PR_SIGNED', 'PR_SETTLE', 'ADVANCE', 'ADVANCE_CLEAR', 'PETTY_REPLENISH', 'AGENCY_PAY', 'BUDGET_TRANSFER'];
-  var FLOW_LABEL = { PR_SIGNED: '請購（已有簽呈）' };
+  var ACC_KEYS = ['PR', 'PR_SIGNED', 'SIGNED_PAYMENT', 'PR_SETTLE', 'ADVANCE', 'ADVANCE_CLEAR', 'PETTY_REPLENISH', 'AGENCY_PAY', 'BUDGET_TRANSFER'];
+  var FLOW_LABEL = { SIGNED_PAYMENT:'已簽呈付款', PETTY_ADVANCE:'零用金預支單', ADVANCE_CLEAR:'獨立預支沖銷', PR_SIGNED: '請購（已有簽呈）' };
   var selected = P.param('docNo');
   var edit = {}; /* 流程編輯暫存 */
 
   function roles() {
-    var seen = {}; return S.contacts().map(function (c) { return c.title; }).filter(function (t) { if (seen[t]) return false; seen[t] = 1; return true; });
+    var seen = {}; return S.contacts().map(function (c) { return c.title; }).concat(['董事長','驗收','單位主管']).filter(function (t) { if (seen[t]) return false; seen[t] = 1; return true; });
   }
   function flowLabel(k) { return FLOW_LABEL[k] || (S.TYPES[k] && S.TYPES[k].label) || k; }
   function amountText(d) { return d.currency === 'USD' ? F.usd(d.amountUsd) + ' USD' : F.vnd(d.amountVnd) + ' VND'; }
