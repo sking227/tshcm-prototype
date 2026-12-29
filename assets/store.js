@@ -129,11 +129,11 @@
   /* 簽核流程（INFERRED，可於簽核設定頁調整；資料結構不變）。角色以職稱對應 13 位窗口。 */
   function defaultFlows() {
     return {
-      PR:              { steps: ['單位主管','總務主任','會計主任','校長','董事長'], note: '紙本請購單' },
-      PR_SIGNED:       { steps: ['會計主任'], note: '已有簽呈：會計確認附件為最後確認關；付款階段校長是否確認待定（OPEN）' },
+      PR:              { steps: ['單位主管','總務主任','會計主任','校長'], note: '紙本請購單：校長為最後一關' },
+      PR_SIGNED:       { steps: ['會計主任'], note: '已有簽呈：會計主任確認附件為最後確認關；付款階段最後一關亦為會計主任' },
       PR_SETTLE:       { steps: ['驗收','出納組長','總務主任','會計主任','校長'], note: '紙本驗收單' },
-      SIGNED_PAYMENT:  { steps: ['出納組長','總務主任','會計主任','校長'], note: '校長關 OPEN' },
-      PETTY_ADVANCE:   { steps: ['單位主管','出納組長','總務主任'], note: '零用金預支單' },
+      SIGNED_PAYMENT:  { steps: ['出納組長','總務主任','會計主任'], note: '已簽呈付款：會計主任為最後一關' },
+      PETTY_ADVANCE:   { steps: ['單位主管','出納組長','總務主任'], note: '零用金預支單，限 VND；≤ 15,000,000 VND 最後一關總務主任；> 15,000,000 VND 加校長' },
       ADVANCE:         { steps: ['單位主管','出納組長', '總務主任', '會計主任', '校長'], note: '依銀行預支單簽章欄（S9）' },
       ADVANCE_CLEAR:   { steps: ['出納組長', '總務主任', '會計主任'], note: '預支沖銷（INFERRED）' },
       PETTY_EXPENSE:   { steps: ['出納組長', '總務主任'], note: '≤ 15,000,000 VND 最後一關總務主任；> 15,000,000 VND 加校長（規則 4.2）' },
@@ -223,18 +223,81 @@
   function init() {
     if (!read('meta')) seedAll(true);
     const a = read('approvals');
-    if (!a || a.paperVersion) return;
+    if (!a) return;
     const defaults = defaultFlows();
-    const old = {PR:'總務主任,會計主任,校長',PR_SETTLE:'總務主任,會計主任,校長',ADVANCE:'出納組長,總務主任,會計主任,校長'};
-    for (const key of Object.keys(defaults)) {
-      const saved = a.flows[key];
-      if (!saved || saved.steps.join(',') === old[key]) {
-        a.flows[key] = defaults[key];
-        if (saved && saved.note && !/INFERRED|依銀行預支單簽章欄/.test(saved.note)) a.flows[key].note = saved.note;
+    if (!a.paperVersion) {
+      const old = {PR:'總務主任,會計主任,校長',PR_SETTLE:'總務主任,會計主任,校長',ADVANCE:'出納組長,總務主任,會計主任,校長'};
+      for (const key of Object.keys(defaults)) {
+        const saved = a.flows[key];
+        if (!saved || saved.steps.join(',') === old[key]) {
+          a.flows[key] = defaults[key];
+          if (saved && saved.note && !/INFERRED|依銀行預支單簽章欄/.test(saved.note)) a.flows[key].note = saved.note;
+        }
+      }
+      a.paperVersion = 4;
+    }
+    if (a.rulesVersion === '0.4.1') return;
+    const previous = {
+      PR: {steps:'單位主管,總務主任,會計主任,校長,董事長', notes:['紙本請購單']},
+      PR_SIGNED: {steps:'會計主任', notes:['已有簽呈：會計確認附件為最後確認關；付款階段校長是否確認待定（OPEN）']},
+      SIGNED_PAYMENT: {steps:'出納組長,總務主任,會計主任,校長', notes:['校長關 OPEN']},
+      PETTY_ADVANCE: {steps:'單位主管,出納組長,總務主任', notes:['零用金預支單']}
+    };
+    const upgraded = {};
+    for (const key of Object.keys(previous)) {
+      const saved = a.flows[key], old = previous[key];
+      if (!saved) { a.flows[key] = clone(defaults[key]); upgraded[key] = true; continue; }
+      const seq = saved.steps.join(',');
+      if (seq === old.steps || seq === defaults[key].steps.join(',')) {
+        const next = clone(defaults[key]);
+        if (saved.note && !old.notes.includes(saved.note) && saved.note !== next.note) next.note = saved.note;
+        a.flows[key] = next;
+        upgraded[key] = true;
       }
     }
-    a.paperVersion = 4;
+    a.rulesVersion = '0.4.1';
     write('approvals', a, true);
+    migratePending041(upgraded);
+  }
+  /* 尚未結案、且沿用 v0.4 預設流程的單據一併調整；已結案單據保留原歷程。自訂流程不動。 */
+  function migratePending041(upgraded) {
+    const list = read('docs') || [];
+    const finish = [];
+    let changed = false;
+    list.forEach(function (d) {
+      if (d.status !== STATUS.IN_PROGRESS || !d.steps || !d.steps.length) return;
+      const f = d.fields || {};
+      let key = '';
+      if (d.type === 'PR' && !f.signed) key = 'PR';
+      if ((d.type === 'PR_SETTLE' || (d.type === 'ADVANCE_CLEAR' && f.prDocNo)) && isSignedCase(d)) key = 'SIGNED_PAYMENT';
+      let old = '', last = '';
+      if (key === 'PR') { old = '單位主管,總務主任,會計主任,校長,董事長'; last = '董事長'; }
+      if (key === 'SIGNED_PAYMENT') { old = '出納組長,總務主任,會計主任,校長'; last = '校長'; }
+      let steps = d.steps;
+      if (key && upgraded[key] && d.steps.map(x => x.role).join(',') === old && d.steps[d.steps.length-1].status === '待簽') {
+        steps = d.steps.slice(0,-1);
+      } else if (d.type === 'ADVANCE' && f.prDocNo && isSignedCase(d)) {
+        const current = d.steps.map(x => x.role).join(',');
+        const savedFlows = (read('approvals') || {}).flows || {};
+        const petty = f.kind === '零用金預支單';
+        const configured = (savedFlows[petty ? 'PETTY_ADVANCE' : 'ADVANCE'] || {steps:[]}).steps.join(',');
+        if (!petty && configured === '單位主管,出納組長,總務主任,會計主任,校長' && current === configured && d.steps[d.steps.length-1].status === '待簽') {
+          steps = d.steps.slice(0,-1);
+        } else if (petty && configured === '單位主管,出納組長,總務主任' && current === configured) {
+          const c = contactByTitle('會計主任');
+          steps = d.steps.concat([{seq:d.steps.length+1,role:'會計主任',assignee:c?c.name:'',status:'待簽',note:'',time:null,isLast:true}]);
+        } else return;
+      } else return;
+      steps.forEach(function (st,i) { st.isLast = i === steps.length-1; });
+      d.steps = steps;
+      d.history = d.history || [];
+      d.history.push({step:'系統',action:'流程更新',actor:'系統',note:'依 v0.4.1 調整簽核關卡，最後一關為 ' + steps[steps.length-1].role,time:nowIso()});
+      d.updatedAt = nowIso();
+      changed = true;
+      if (!steps.some(st => st.status === '待簽')) finish.push(d.docNo);
+    });
+    if (changed) write('docs', list, true);
+    finish.forEach(function (no) { finalizeApproved(no); });
   }
   function reset() {
     lsKeys().forEach(function (k) { if (k && k.indexOf(PREFIX) === 0 && k !== PREFIX + 'lang') lsDel(k); });
@@ -526,6 +589,8 @@
   function createDoc(type, data) {
     if (!TYPES[type]) return { ok: false, error: '未知的單據類型：' + type };
     var x = data || {};
+    var currencyError = pettyCurrencyError({type:type,currency:x.currency || 'VND',fields:x.fields || {}});
+    if (currencyError) return {ok:false,error:currencyError};
     var date = x.date || today();
     var d = {
       docNo: newDocNo(type, date), type: type, status: STATUS.DRAFT, title: x.title || '',
@@ -545,6 +610,9 @@
     var d = l[i];
     if (!canEdit(d)) return { ok: false, error: '單據狀態為「' + d.status + '」，不可編輯。' };
     var p = patch || {};
+    var currencyError = pettyCurrencyError({type:d.type,currency:'currency' in p ? p.currency : d.currency,
+      fields:p.fields ? Object.assign({},d.fields,p.fields) : d.fields});
+    if (currencyError) return {ok:false,error:currencyError};
     ['title', 'requester', 'dept', 'date', 'currency', 'amount', 'fxRate'].forEach(function (k) { if (k in p) d[k] = p[k]; });
     if (p.attachments) d.attachments = clone(p.attachments);
     if (p.fields) d.fields = Object.assign({}, d.fields, clone(p.fields));
@@ -576,17 +644,63 @@
     l[i].attachments.splice(index, 1); saveDocs(l); return { ok: true };
   }
 
+  /* 以關聯請購單判斷是否為已簽呈案件，避免舊草稿缺少 signedPayment 而走錯流程 */
+  function isSignedCase(doc) {
+    const f = doc.fields || {};
+    let no = f.prDocNo;
+    if (!no && doc.type === 'ADVANCE_CLEAR' && f.advanceDocNo) {
+      const adv = getDoc(f.advanceDocNo);
+      no = adv && adv.fields.prDocNo;
+    }
+    if (no) {
+      const pr = getDoc(no);
+      if (pr && pr.type === 'PR') return !!pr.fields.signed;
+    }
+    return !!f.signedPayment;
+  }
+  function addPrincipal(steps) {
+    if (steps[steps.length-1] !== '校長') {
+      steps = steps.filter(function (s) { return s !== '校長'; });
+      steps.push('校長');
+    }
+    return steps;
+  }
   function flowFor(doc) {
     var flows = (read('approvals') || {}).flows || defaultFlows();
     var key = doc.type;
-    if (doc.type === 'PR' && doc.fields && doc.fields.signed) key = 'PR_SIGNED';
-    if (key === 'ADVANCE' && doc.fields.kind === '零用金預支單') key = 'PETTY_ADVANCE';
-    if (key === 'PR_SETTLE' && doc.fields.signedPayment) key = 'SIGNED_PAYMENT';
-    if (key === 'ADVANCE_CLEAR' && doc.fields.prDocNo) key = doc.fields.signedPayment ? 'SIGNED_PAYMENT' : 'PR_SETTLE';
+    const f = doc.fields || {};
+    if (doc.type === 'PR' && f.signed) key = 'PR_SIGNED';
+    if (key === 'ADVANCE' && f.kind === '零用金預支單') key = 'PETTY_ADVANCE';
+    var signed = ['PR_SETTLE','ADVANCE','ADVANCE_CLEAR'].indexOf(doc.type) >= 0 &&
+      (doc.type !== 'ADVANCE_CLEAR' || f.prDocNo || f.advanceDocNo || f.signedPayment) && isSignedCase(doc);
+    if (key === 'PR_SETTLE' && signed) key = 'SIGNED_PAYMENT';
+    if (key === 'ADVANCE_CLEAR' && (f.prDocNo || signed)) key = signed ? 'SIGNED_PAYMENT' : 'PR_SETTLE';
     var steps = clone((flows[key] || { steps: [] }).steps);
-    if (doc.type === 'PETTY_EXPENSE') {
+    var amount = doc.amountVnd != null ? doc.amountVnd : doc.amount;
+    if (doc.type === 'PETTY_EXPENSE' || (doc.type === 'ADVANCE' && f.kind === '零用金預支單')) {
       steps = steps.filter(function (s) { return s !== '校長'; });
-      if (pettyFinalRole(doc.amountVnd) === '校長') steps.push('校長');
+      if (pettyFinalRole(amount) === '校長') steps.push('校長');
+    }
+    if (doc.type === 'ADVANCE' && signed) {
+      if (steps[steps.length-1] !== '會計主任') {
+        steps = steps.filter(function (s) { return s !== '校長' && s !== '會計主任'; });
+        steps.push('會計主任');
+      }
+    }
+    if (doc.type === 'PR_SETTLE' || doc.type === 'ADVANCE_CLEAR') {
+      if (signed) {
+        /* 已簽呈案件優先：核銷與預支沖銷皆由會計主任做最後一關 */
+        if (steps[steps.length-1] !== '會計主任') {
+          steps = steps.filter(function (s) { return s !== '校長' && s !== '會計主任'; });
+          steps.push('會計主任');
+        }
+      } else {
+        const adv = doc.type === 'ADVANCE_CLEAR' && f.advanceDocNo ? getDoc(f.advanceDocNo) : null;
+        const petty = f.payment === '零用金' || (adv && adv.fields.kind === '零用金預支單');
+        const vnd = Math.max(Number(f.vnd != null ? f.vnd : amount) || 0,
+          adv && adv.fields.kind === '零用金預支單' ? Number(adv.amountVnd || adv.amount) || 0 : 0);
+        if (petty && vnd > PETTY_THRESHOLD) steps = addPrincipal(steps);
+      }
     }
     return steps;
   }
@@ -624,12 +738,38 @@
     if (!b || !Number.isFinite(usd) || usd > round(b.available + held,2)) return {ok:false,error:'核銷超過可用預算加本單占用，無法送出。'};
     return {ok:true,extra:round(Math.max(0,usd-held),2)};
   }
+  var PETTY_CURRENCY_ERROR = '零用金只能使用越盾（VND），請改用越盾，或改以庫存現金、銀行存款支付。';
+  function pettyCurrencyError(d) {
+    if (!d) return null;
+    const f = d.fields || {};
+    let petty = d.type === 'PETTY_EXPENSE' || d.type === 'PETTY_REPLENISH';
+    if (d.type === 'ADVANCE' && (f.kind === '零用金預支單' || f.payMethod === '零用金')) petty = true;
+    if (['PR','PR_SETTLE','ADVANCE_CLEAR'].includes(d.type) && (f.payment === '零用金' || f.payMethod === '零用金')) petty = true;
+    if (d.type === 'ADVANCE_CLEAR' && f.advanceDocNo) {
+      const adv = getDoc(f.advanceDocNo);
+      if (adv && adv.fields.kind === '零用金預支單') petty = true;
+    }
+    if (!petty) return null;
+    const bad = c => c != null && c !== '' && c !== 'VND';
+    if (bad(d.currency) || bad(f.currency) || bad(f.paymentCurrency)) return PETTY_CURRENCY_ERROR;
+    return null;
+  }
+  function acceptanceCurrencyError(pr,f) {
+    if (f.payment !== '零用金') return null;
+    const bad = c => c != null && c !== '' && c !== 'VND';
+    if ((pr && bad(pr.currency)) || bad(f.currency) || bad(f.paymentCurrency)) return PETTY_CURRENCY_ERROR;
+    return null;
+  }
   function paymentError(f) {
+    if (f.payment === '零用金') {
+      const pr = f.prDocNo ? getDoc(f.prDocNo) : null;
+      const currencyError = acceptanceCurrencyError(pr,f);
+      if (currencyError) return currencyError;
+    }
     if (!(f.rate > 0 && f.vnd > 0) || !f.acceptedAt || !f.expenseDate || !f.bookDate || !f.result ||
         !Number.isInteger(f.count) || f.count < 0) return '請確認日期、驗收結果、金額、匯率及附件張數。';
     if (!['零用金','庫存現金','銀行存款'].includes(f.payment)) return '請選擇付款方式。';
     if (f.payment === '銀行存款' && getAccount(f.bankAccount)?.category !== '銀行') return '請選擇銀行帳戶。';
-    if (f.payment === '零用金' && f.vnd > PETTY_THRESHOLD) return '零用金單筆超過 15,000,000 VND，請改以庫存現金或銀行存款支付';
   }
   function recordAcceptance(no, data) {
     const list = loadDocs(), pr = list.find(d => d.docNo === no);
@@ -638,6 +778,8 @@
         (clear && !canEdit(clear)))
       return {ok:false,error:'請確認預支已通過且尚未送沖銷。'};
     if (f.acceptor !== pr.fields.acceptor || f.advanceDocNo !== adv.docNo) return {ok:false,error:'驗收人或預支單不符。'};
+    const currencyError = acceptanceCurrencyError(pr,f) || acceptanceCurrencyError(adv,f);
+    if (currencyError) return {ok:false,error:currencyError};
     const error = paymentError(f);
     if (error) return {ok:false,error};
     const check = checkSpend(pr,toUsd(f.vnd,f.rate));
@@ -678,7 +820,7 @@
     if (d.type === 'ADVANCE') {
       if (!(d.amount > 0)) return '預支金額須為正數。';
       if (f.payMethod === '匯款' && getAccount(f.bankAccount)?.category !== '銀行') return '請選擇匯款銀行帳戶。';
-      if (f.kind === '零用金預支單' && (d.currency !== 'VND' || d.amount > PETTY_THRESHOLD || f.payMethod !== '現金')) return '零用金預支限越幣現金，最高 15,000,000 VND。';
+      if (f.kind === '零用金預支單' && f.payMethod !== '現金') return '零用金預支限越幣現金。';
       if (!f.prDocNo) return;
     }
     if (!live(pr) || pr.type !== 'PR' || pr.status !== STATUS.APPROVED || pr.fields.fullInvoice ||
@@ -709,6 +851,7 @@
   }
   function validateForSubmit(d) {
     var f = d.fields || {};
+    const currencyError = pettyCurrencyError(d); if (currencyError) return currencyError;
     if (d.amount == null || !isFinite(Number(d.amount)) || Number(d.amount) < 0) return '金額須為非負數字。';
     const paperError = validatePaper(d); if (paperError) return paperError;
     if (d.type === 'PR') {
@@ -717,7 +860,6 @@
       if (f.budgetAccount) { var c = checkBudget(f.budgetAccount, d.amountUsd); if (!c.ok) return c.error; }
       else return '請選擇預算科目。';
     }
-    if (d.type === 'PETTY_EXPENSE' && d.currency !== 'VND') return '零用金限以 VND 輸入。';
     if (d.type === 'BUDGET_TRANSFER') { var t = checkTransfer(f.fromAccount, f.toAccount, d.amountUsd); if (!t.ok) return t.error; }
     return null;
   }
@@ -758,6 +900,8 @@
     var l = loadDocs(); var i = findIdx(l, docNo); if (i < 0) return { ok: false, error: '找不到單據 ' + docNo + '。' };
     var d = l[i]; var s = currentStep(d);
     if (!s) return { ok: false, error: '單據不在簽核中。' };
+    var currencyError = pettyCurrencyError(d);
+    if (currencyError) return {ok:false,error:currencyError};
     if (s.isLast && d.type === 'BUDGET_TRANSFER') {
       var t = checkTransfer(d.fields.fromAccount, d.fields.toAccount, d.amountUsd); if (!t.ok) return t;
     }
@@ -1181,7 +1325,7 @@
     getBudgets: getBudgets, listBudgets: listBudgets, getBudget: getBudget, checkBudget: checkBudget, checkTransfer: checkTransfer,
     holdBudget: holdBudget, releaseBudget: releaseBudget, consumeBudget: consumeBudget, applyTransfer: applyTransfer, importBudgets: importBudgets,
     /* 零用金、驗收 */
-    pettyFinalRole: pettyFinalRole, pettyThresholdMessage: pettyThresholdMessage, validateAcceptor: validateAcceptor,
+    pettyFinalRole: pettyFinalRole, pettyCurrencyError: pettyCurrencyError, PETTY_CURRENCY_ERROR: PETTY_CURRENCY_ERROR, pettyThresholdMessage: pettyThresholdMessage, validateAcceptor: validateAcceptor,
     /* 單據與簽核 */
     createDoc: createDoc, getDoc: getDoc, listDocs: listDocs, updateDoc: updateDoc, deleteDoc: deleteDoc, canEdit: canEdit,
     attachmentMeta: attachmentMeta, addAttachment: addAttachment, removeAttachment: removeAttachment,

@@ -34,7 +34,7 @@
 <label class="check"><input type="radio" name="pr-pay" value="ADVANCE"> ② 預支：請購 → 預支單 → 領款 → 購買 → 驗收 → 交單據銷帳</label>
 <label class="check"><input type="radio" name="pr-pay" value="GA_BUY"> ③ 總務代買：請購 → 總務採購 → 驗收（請購人驗收）</label></div></div>
 <div class="field"><label for="pr-acceptor">驗收人<span class="req">*</span></label><select id="pr-acceptor"></select><span class="hint" id="pr-acceptor-hint"></span></div>
-<div class="field full"><label class="check"><input type="checkbox" id="pr-signed"> 已有簽呈（上傳簽呈掃描檔 PDF／圖檔；由會計主任確認附件，付款階段才到校長〔校長是否確認 OPEN〕）</label>
+<div class="field full"><label class="check"><input type="checkbox" id="pr-signed"> 已有簽呈（上傳簽呈掃描檔 PDF／圖檔；由會計主任確認附件，付款階段最後一關亦為會計主任）</label>
 <div id="pr-signed-box" hidden><input type="file" id="pr-file" accept=".pdf,image/*" multiple class="input" style="max-width:360px"><span class="hint">雛型模擬上傳：只保存檔名、大小、型別、上傳時間；預覽使用本機暫存 URL（重新整理後需重新選檔才能預覽）。</span><ul class="attach-list" id="pr-attach"></ul><iframe id="pr-preview" title="附件預覽" hidden style="width:100%;height:360px;border:1px solid var(--line);border-radius:8px"></iframe></div></div>
 <div class="field full"><label class="check"><input type="checkbox" id="pr-full-invoice"> 已有全額發票：請購與核銷同時送（最後一關通過〔已簽呈案件為會計確認〕時，同一張單直接產生核銷傳票，會計覆核一次完成）</label></div>
 </form>
@@ -46,7 +46,7 @@
 <div class="card"><h2>請購單清單</h2><div class="filters"><label>狀態 <select id="pr-filter"><option value="">全部</option><option>草稿</option><option>簽核中</option><option>已通過</option><option>已否決</option></select></label></div><div class="table-wrap" id="pr-list"></div><p class="note">點列檢視明細、簽核與歷程。</p></div>
 <div class="card" id="pr-detail-card" hidden><h2>請購單明細與簽核</h2><div id="pr-detail"></div><div id="pr-next" style="margin-top:10px"></div><p class="note">簽核只有「通過」「否決」，每關可填備註；中間關卡不顯示否決，最後一關可否決；否決即結案，申請人「重新開單」（新單保留原單號與各關備註歷程）。</p></div>
 <div class="grid2">
-<div class="card"><h2>主要步驟</h2><ol class="steps"><li>填寫請購內容、預算科目與金額，選擇付款方式與驗收人</li><li>系統檢核：預算可用數（不足阻擋）、驗收人不可自驗、已有簽呈須附檔</li><li>送出即占用預算，依條件產生簽核路徑（已有簽呈：會計主任確認附件）</li><li>逐關簽核：中間關卡「通過」＋備註；最後一關「通過」或「否決」</li><li>否決 → 原單結案、釋放占用，申請人重新開單；通過 → 驗收／預支／核銷（全額發票同時送則直接拋轉核銷傳票）</li></ol></div>
+<div class="card"><h2>主要步驟</h2><ol class="steps"><li>填寫請購內容、預算科目與金額，選擇付款方式與驗收人</li><li>系統檢核：預算可用數（不足阻擋）、驗收人不可自驗、已有簽呈須附檔</li><li>送出即占用預算，依條件產生簽核路徑（一般請購：單位主管 → 總務主任 → 會計主任 → 校長，校長可否決；已有簽呈：會計主任確認附件）</li><li>逐關簽核：中間關卡「通過」＋備註；最後一關「通過」或「否決」</li><li>否決 → 原單結案、釋放占用，申請人重新開單；通過 → 驗收／預支／核銷（全額發票同時送則直接拋轉核銷傳票）</li></ol></div>
 <div class="card"><h2>相關流程</h2><div class="btns"><a class="btn" href="../flows/fl-ga-pr-1.html">▶ 請購流程</a></div></div>
 </div>
 <div class="stepnav"><a class="btn" href="../ga/ga-bud-link.html">‹ 上一項：會計室系統聯結</a><a class="btn" href="../ga/ga-pr-print.html">下一項：請購單列印 ›</a></div></main></div>

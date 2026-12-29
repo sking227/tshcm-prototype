@@ -73,7 +73,6 @@
     $('saved-files').textContent = savedFiles.map(x=>x.name).join('、') + (savedFiles.length?'（重選可替換）':'');
     $('count').value = saved.count ?? savedFiles.length;
     $('ac-form').elements.payment.value = saved.payment || '銀行存款';
-    $('ac-flow').innerHTML = (f.signed?'已簽呈付款，校長關 OPEN：':'經辦送出 → ') + P.stepsHtml(S.previewSteps({type:'PR_SETTLE',fields:{signedPayment:f.signed,acceptor:f.acceptor}})) + P.printLink(pr.docNo);
     calculate();
     $('ac-pr-label').textContent = pr.docNo + '・' + (S.PAY_METHODS[f.payMethod] || '') + '・請購人 ' + pr.requester + '・指定驗收人 ' + (f.acceptor || '');
     $('ac-submit').textContent = f.payMethod === 'ADVANCE' ? '驗收完成（轉預支沖銷）' : '驗收完成並送核銷';
@@ -109,6 +108,18 @@
     $('warning').textContent = c.error || '超出原占用 '+F.usd(c.extra)+' USD，送出時將加占差額。';
     const payment = $('ac-form').elements.payment.value;
     $('ac-bank').disabled = payment !== '銀行存款';
+    const f = pr.fields, type = f.payMethod === 'ADVANCE' ? 'ADVANCE_CLEAR' : 'PR_SETTLE';
+    const adv = f.payMethod === 'ADVANCE' ? S.related(pr.docNo,'ADVANCE') : null;
+    const targetType = type === 'ADVANCE_CLEAR' && !adv ? 'PR_SETTLE' : type;
+    const previewDoc = {type:targetType,currency:pr.currency,amountVnd:vnd,amount:amount,
+      fields:{prDocNo:pr.docNo,signedPayment:!!f.signed,acceptor:f.acceptor,payment:payment,vnd:vnd,advanceDocNo:adv?.docNo}};
+    let hint = '';
+    if (payment === '零用金') {
+      if (pr.currency !== 'VND') hint = '<p class="err">' + esc(S.PETTY_CURRENCY_ERROR) + '</p>';
+      else if (f.signed) hint = '<p class="note">零用金限 VND。已簽呈案件由會計主任做最後一關。</p>';
+      else hint = '<p class="note">零用金限 VND。' + esc(vnd > S.PETTY_THRESHOLD ? '超過 15,000,000 VND，最後一關為校長。' : '15,000,000 VND 以內；本單仍依驗收／核銷流程至校長。') + '</p>';
+    }
+    $('ac-flow').innerHTML = (f.signed?'已簽呈付款（會計主任為最後一關）：':'經辦送出 → ') + P.stepsHtml(S.previewSteps(previewDoc)) + P.printLink(pr.docNo) + hint;
     return {vnd,rate,usd,amount,advanceAmount,refund,payment};
   }
   function submit() {
@@ -116,11 +127,12 @@
     const fail = msg => { $('ac-error').textContent = msg; P.toast(msg); };
     const error = check(); if (error) return fail(error);
     if (settleOf(pr.docNo)) return fail('已送核銷，請重新整理。');
+    if ($('ac-form').elements.payment.value === '零用金' && pr.currency !== 'VND') return fail(S.PETTY_CURRENCY_ERROR);
     const files = $('files').files.length ? Array.from($('files').files,S.attachmentMeta) : savedFiles;
     const f = {...calculate(),prDocNo:pr.docNo,acceptor:$('ac-acceptor').value,acceptedAt:$('ac-date').value,
       result:$('ac-result').value.trim(),advanceDate:$('advanceDate').value,bookDate:$('bookDate').value,
       expenseDate:$('expenseDate').value,count:$('count').valueAsNumber,bankAccount:$('ac-bank').disabled?'':$('ac-bank').value,
-      debitAccount:$('ac-debit').value || pr.fields.budgetAccount,reason:pr.title,payMethod:pr.fields.payMethod};
+      debitAccount:$('ac-debit').value || pr.fields.budgetAccount,reason:pr.title,payMethod:pr.fields.payMethod,currency:pr.currency};
     if (f.advanceAmount != null && (f.advanceAmount < 0 || !f.advanceDate)) return fail('請確認預支日期及金額。');
     const problem = S.paymentError(f) || S.checkSpend(pr,f.usd).error;
     if (problem) return fail(problem);
@@ -173,6 +185,7 @@
     renderAll();
     $('ac-form').oninput = calculate;
     $('files').onchange = () => $('count').value = $('files').files.length || savedFiles.length;
+    $('ac-form').addEventListener('change', calculate);
     $('ac-pr').addEventListener('change', onPick);
     $('ac-acceptor').addEventListener('change', check);
     $('ac-submit').addEventListener('click', submit);

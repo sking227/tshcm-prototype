@@ -22,7 +22,7 @@
 <div class="field"><label for="adv-basis">預支依據／經費來源</label><input id="adv-basis" name="adv-basis" type="text" placeholder="例：預算科目、計畫名稱"></div>
 <div class="field"><label for="adv-pr">關聯請購單號</label><select id="adv-pr"></select></div>
 <div class="field"><label for="adv-paymethod">預支方式<span class="req">*</span></label><select id="adv-paymethod" name="adv-paymethod"><option value="匯款">匯款</option><option value="現金">現金</option></select></div>
-<div class="field"><label for="adv-currency">幣別</label><select id="adv-currency" name="adv-currency"><option value="VND">越幣（VND）</option><option value="USD">美金（USD）</option></select></div>
+<div class="field"><label for="adv-currency">幣別</label><select id="adv-currency" name="adv-currency"><option value="VND">越幣（VND）</option><option value="USD">美金（USD）</option></select><span class="hint">零用金預支只能使用越盾（VND）現金；≤ 15,000,000 VND 最後一關為總務主任，超過則加校長。</span></div>
 <div class="field"><label for="adv-amount">預支金額<span class="req">*</span></label><input id="adv-amount" name="adv-amount" type="number" step="any" min="0"></div>
 <div class="field"><label for="adv-bank">匯率銀行</label><select id="adv-bank" name="adv-bank"><option value="">預設記帳匯率</option></select></div>
 <div class="field"><label for="adv-actual-rate">實際交易匯率</label><input id="adv-actual-rate" name="adv-actual-rate" type="number" step="any" min="0"><span class="hint">有填寫時優先採用</span></div>
@@ -53,7 +53,7 @@
 </form>
 <div class="field full" id="clr-link"></div><div class="form-error" id="clr-error"></div>
 <div class="btns"><button type="button" class="btn" id="clr-save">暫存</button><button type="button" class="btn primary" id="clr-submit">送出沖銷</button></div>
-<p class="note">關聯請購的沖銷由驗收人 → 出納組長 → 總務主任 → 會計主任 → 校長簽核。已簽呈案從出納開始（校長關 OPEN）。獨立預支沖銷沿用出納組長 → 總務主任 → 會計主任。</p>
+<p class="note">關聯請購的沖銷由驗收人 → 出納組長 → 總務主任 → 會計主任 → 校長簽核。已簽呈案從出納開始，由出納組長 → 總務主任 → 會計主任簽核，會計主任為最後一關；已簽呈案的預支單最後一關亦為會計主任。獨立預支沖銷沿用出納組長 → 總務主任 → 會計主任，獨立零用金預支超過 15,000,000 VND 時加校長。</p>
 </div>
 <div class="card"><h2>沖銷單清單</h2><div class="table-wrap" id="clr-list"></div></div>
 <div class="grid2">

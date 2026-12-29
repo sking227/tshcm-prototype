@@ -115,6 +115,7 @@
   function collectPt() {
     var date = $('pt-date').value, unit = $('pt-unit').value.trim(), debit = $('pt-debit').value.trim(), sum = $('pt-summary-text').value.trim();
     var raw = $('pt-amount').value, amt = Number(raw);
+    if ($('pt-currency').value !== 'VND') return { error: S.PETTY_CURRENCY_ERROR };
     if (!date) return { error: '請輸入支出日期。' };
     if (!unit) return { error: '請輸入承辦單位。' };
     if (!debit || !S.hasAccount(debit)) return { error: '借方代號 ' + (debit || '（空白）') + ' 不在科目表。' };
@@ -154,6 +155,8 @@
   /* ---------- 撥補 ---------- */
   function savePf(andSubmit) {
     var date = $('pf-date').value, raw = $('pf-amount').value, amt = Number(raw), bank = $('pf-bank-account').value;
+    if ($('pf-currency').value !== 'VND') { $('pf-currency-error').textContent = S.PETTY_CURRENCY_ERROR; P.toast(S.PETTY_CURRENCY_ERROR); return; }
+    $('pf-currency-error').textContent = '';
     if (!date) { P.toast('請輸入撥補日期。'); return; }
     if (raw === '' || !(amt > 0) || Math.floor(amt) !== amt) { P.toast('撥款金額(VND) 須為大於 0 的整數。'); return; }
     if (!bank) { P.toast('請選擇銀行帳戶（貸方）。'); return; }
@@ -193,22 +196,32 @@
   function importRows(rows) {
     var n = 0, errs = [];
     rows.forEach(function (r) {
-      var date = toIsoDate(r['支出日期']), fund = Number(r['撥款金額(VND)']) || 0, exp = Number(r['支出金額(VND)']) || 0, sum = String(r['摘要'] || '');
+      if (badImportCurrency(r)) { errs.push(S.PETTY_CURRENCY_ERROR); return; }
+    var date = toIsoDate(r['支出日期']), fund = Number(r['撥款金額(VND)']) || 0, exp = Number(r['支出金額(VND)']) || 0, sum = String(r['摘要'] || '');
       if (fund > 0) {
         var a = S.createDoc('PETTY_REPLENISH', { date: date, title: sum || '銀行領取', requester: cashier(), dept: '總務處（出納）', currency: 'VND', amount: fund, fields: { summary: sum || '銀行領取', unit: r['承辦單位'] || '總務處（出納）', sheet: '匯入' } });
-        if (a.ok) { var sa = S.submit(a.doc.docNo); if (sa.ok) n++; else errs.push(sa.error); }
+        if (a.ok) { var sa = S.submit(a.doc.docNo); if (sa.ok) n++; else errs.push(sa.error); } else errs.push(a.error);
       }
       if (exp > 0) {
         var code = String(r['編碼'] || '').trim() || nextCode(date);
         var b = S.createDoc('PETTY_EXPENSE', { date: date, title: sum, requester: cashier(), dept: r['承辦單位'], currency: 'VND', amount: exp,
           fields: { code: code, unit: r['承辦單位'], deptCode: String(r['部門代號'] || ''), debitAccount: String(r['借方代號']), debitName: S.accountName(r['借方代號']), summary: sum, sheet: '匯入' } });
-        if (b.ok) { var sb = S.submit(b.doc.docNo); if (sb.ok) n++; else errs.push(sb.error); }
+        if (b.ok) { var sb = S.submit(b.doc.docNo); if (sb.ok) n++; else errs.push(sb.error); } else errs.push(b.error);
       }
     });
     if (errs.length) P.toast('部分列送出失敗：' + errs[0]);
     return { ok: true, count: n };
   }
   /* 匯入檢核：缺欄位依 4.8 完整 9 欄檢查；撥補列（撥款 > 0）原表無編碼／部門代號／借方代號，允許空白，借方代號視為 1111 */
+  function badImportCurrency(r) {
+    return Object.keys(r || {}).some(function (h) {
+      var name = String(h).trim();
+      if (/USD|美金|美元/i.test(name) && r[h] != null && String(r[h]).trim() !== '' && Number(r[h]) !== 0) return true;
+      if (name !== '幣別' && name.toLowerCase() !== 'currency') return false;
+      var c = String(r[h] == null ? '' : r[h]).trim().toUpperCase();
+      return c !== '' && ['VND','越盾','越幣','越南盾'].indexOf(c) < 0;
+    });
+  }
   function validateImport(rows, headers) {
     var X = window.HCMExcel, full = X.SCHEMAS.petty;
     var miss = X.validate([], full, headers); if (miss.missingColumns.length) return miss;
@@ -219,7 +232,22 @@
       return x;
     });
     var relaxed = Object.assign({}, full, { required: full.required.filter(function (h) { return h !== '編碼' && h !== '部門代號'; }) });
-    return X.validate(prepared, relaxed, headers);
+    var result = X.validate(prepared, relaxed, headers);
+    if (result.missingColumns.length) return result;
+    result.preview.forEach(function (p) {
+      if (!badImportCurrency(p.data)) return;
+      var e = { field: '幣別', message: S.PETTY_CURRENCY_ERROR };
+      p.errors.push(e); p.status = 'error';
+      result.errors.push({ rowNo: p.rowNo, field: e.field, message: e.message });
+      var i = result.validRows.indexOf(p.data);
+      if (i >= 0) result.validRows.splice(i,1);
+    });
+    var nErr = result.preview.filter(function (p) { return p.status === 'error'; }).length;
+    result.ok = nErr === 0; result.canImport = result.validRows.length > 0;
+    result.counts = { total: result.preview.length, ok: result.validRows.length, error: nErr };
+    result.message = '共 ' + result.preview.length + ' 列：可匯入 ' + result.validRows.length + ' 列，錯誤 ' + nErr + ' 列（錯誤列標紅且不寫入）。' +
+      (result.errors.some(function (e) { return e.field === '幣別'; }) ? S.PETTY_CURRENCY_ERROR : '');
+    return result;
   }
   function exportLedger() {
     var rows = ledgerDocs().map(function (d) {
@@ -237,6 +265,12 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     fillSelects(); resetForm(); resetPf(); renderAll();
+    [['pt-currency','pt-form'],['pf-currency','pf-form']].forEach(function (pair) {
+      $(pair[0]).addEventListener('change', function () {
+        $(pair[0]+'-error').textContent = $(pair[0]).value === 'VND' ? '' : S.PETTY_CURRENCY_ERROR;
+      });
+      $(pair[1]).addEventListener('reset', function () { $(pair[0]+'-error').textContent = ''; });
+    });
     ['pt-amount', 'pt-debit'].forEach(function (id) { $(id).addEventListener('input', preview); });
     ['pt-sheet', 'pt-type'].forEach(function (id) { $(id).addEventListener('change', renderLedger); });
     $('pt-clear').addEventListener('click', resetForm);

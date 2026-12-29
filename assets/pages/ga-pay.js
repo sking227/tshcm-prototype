@@ -1,5 +1,5 @@
 /* 台校 HCM v0.4 — ga/ga-pay.html 付費管理：請購核銷與已簽呈案件付款階段（規格 2.2、5.3-1）
- * 已簽呈案件由會計主任確認附件（PR_SIGNED 關卡）後才可進入付款；付款階段校長是否確認 OPEN。 */
+ * 已簽呈案件由會計主任確認附件（PR_SIGNED 關卡）後才可進入付款；付款階段最後一關為會計主任。 */
 (function () {
   'use strict';
   var S = window.HCMStore, P = window.HCMPage; if (!S || !P) return;
@@ -65,7 +65,7 @@
     P.mountDocPanel('pay-detail', d.docNo, {
       extraKv: function (x) {
         var f = x.fields;
-        if (x.type === 'PR') return '<dt>付款階段</dt><dd>' + stageOf(x).html + '</dd><dt>預算科目</dt><dd>' + esc(f.budgetAccount + ' ' + S.accountName(f.budgetAccount)) + '</dd><dt>會計確認</dt><dd>會計主任確認簽呈附件（最後確認關）；付款階段校長是否確認 <span class="open-note">OPEN</span></dd>';
+        if (x.type === 'PR') return '<dt>付款階段</dt><dd>' + stageOf(x).html + '</dd><dt>預算科目</dt><dd>' + esc(f.budgetAccount + ' ' + S.accountName(f.budgetAccount)) + '</dd><dt>會計確認</dt><dd>會計主任確認簽呈附件（最後確認關）；付款階段最後一關為會計主任</dd>';
         return '<dt>請購單</dt><dd>' + P.docLink(f.prDocNo) + '</dd><dt>借方科目</dt><dd>' + esc(f.debitAccount + ' ' + S.accountName(f.debitAccount)) + '</dd>';
       },
       onReopen: function (nd) {

@@ -85,7 +85,7 @@
           '<button type="button" class="btn sm" data-k="' + k + '" data-op="down" data-i="' + i + '" title="下移"' + (last ? ' disabled' : '') + '>↓</button>' +
           '<button type="button" class="btn sm danger" data-k="' + k + '" data-op="del" data-i="' + i + '" title="移除">✕</button></span>';
       }).join(' → ') : '<span class="note">無關卡（送出即通過）</span>';
-      if (k === 'PETTY_EXPENSE') chips += '<div class="note">金額 > 15,000,000 VND 時系統自動於最後加「校長」為最後一關；≤ 15,000,000 VND 最後一關為總務主任（規則 4.2）。</div>';
+      if (k === 'PETTY_EXPENSE' || k === 'PETTY_ADVANCE') chips += '<div class="note">金額 > 15,000,000 VND 時系統自動於最後加「校長」為最後一關；≤ 15,000,000 VND 最後一關為總務主任（規則 4.2）。</div>';
       return '<tr><td><b>' + esc(flowLabel(k)) + '</b><br><span class="note">' + esc(k) + '</span></td><td>' + chips + '</td>' +
         '<td><select class="input" id="ap-add-' + k + '" style="max-width:160px">' + opt('', '選擇職稱') + rs.map(function (r) { return opt(r, S.personLabel(r)); }).join('') + '</select> <button type="button" class="btn sm" data-k="' + k + '" data-op="add">加入</button></td>' +
         '<td class="note">' + esc(flows[k].note || '') + '</td><td>' + (dirty ? '<button type="button" class="btn sm primary" data-k="' + k + '" data-op="save">儲存</button> <button type="button" class="btn sm" data-k="' + k + '" data-op="cancel">取消</button>' : '') + '</td></tr>';

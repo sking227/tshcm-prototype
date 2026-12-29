@@ -45,7 +45,9 @@
     var r = S.resolveRate({ actualRate: $('adv-actual-rate').value, bank: $('adv-bank').value, date: $('adv-date').value });
     $('adv-rate').value = cur === 'USD' ? '—（美金不換算）' : F.num(r.rate, 0) + '（' + r.source + '）';
     $('adv-usd').value = raw === '' || !(amt >= 0) ? '' : (cur === 'USD' ? F.usd(amt) : F.usd(S.toUsd(amt, r.rate)));
-    $('adv-steps').innerHTML = P.stepsHtml(S.previewSteps({ type: 'ADVANCE', fields: {kind:$('adv-kind').value} }));
+    $('adv-steps').innerHTML = P.stepsHtml(S.previewSteps({ type: 'ADVANCE', currency:cur,
+      amount:raw === '' ? null : amt, amountVnd:raw === '' ? null : amt,
+      fields: {kind:$('adv-kind').value,prDocNo:$('adv-pr').value} }));
   }
   function previewClear() {
     var d = $('clr-advance').value ? S.getDoc($('clr-advance').value) : null;
@@ -139,11 +141,11 @@
     if (!$('adv-requester').value) return { error: '請選擇申請人。' };
     if (!$('adv-reason').value.trim()) return { error: '請輸入預支理由。' };
     if (raw === '' || !(amt > 0)) return { error: '預支金額須大於 0。' };
+    if ($('adv-kind').value === '零用金預支單' && cur !== 'VND') return {error:S.PETTY_CURRENCY_ERROR};
     if (pm === '匯款' && !$('adv-pay-account').value) return { error: '預支方式為匯款時，請選擇付款帳戶（貸方）。' };
     const no = $('adv-pr').value, pr = no && S.getDoc(no);
     if (pr && S.related(no,'ADVANCE',editing)) return {error:'本請購已有預支，請由原單辦理。'};
     if (pr && (pr.currency!==cur || amt>pr.amount)) return {error:'須與請購同幣別，且不可超過請購金額。'};
-    if ($('adv-kind').value==='零用金預支單' && amt>S.PETTY_THRESHOLD) return {error:'零用金上限 15,000,000 VND。'};
     var actual = Number($('adv-actual-rate').value) || null;
     var rate = cur === 'USD' ? null : S.resolveRate({ actualRate: actual, bank: $('adv-bank').value, date: $('adv-date').value }).rate;
     var c = S.contacts().filter(function (x) { return x.name === $('adv-requester').value; })[0];

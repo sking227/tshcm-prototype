@@ -23,14 +23,14 @@
 <div class="field"><label for="bookDate">帳務日期</label><input type="date" id="bookDate"></div>
 <div class="field"><label for="rate">美金折合率</label><input type="number" id="rate" step="any"></div>
 <div class="field"><label for="usd">美金 USD</label><input readonly id="usd"></div>
-<div class="field full"><div class="btns"><b>付款方式</b><label><input type="radio" name="payment" value="零用金"> 零用金</label><label><input type="radio" name="payment" value="庫存現金"> 庫存現金</label><label><input type="radio" name="payment" value="銀行存款" checked> 銀行存款</label></div></div>
+<div class="field full"><div class="btns"><b>付款方式</b><label><input type="radio" name="payment" value="零用金"> 零用金（限 VND）</label><label><input type="radio" name="payment" value="庫存現金"> 庫存現金</label><label><input type="radio" name="payment" value="銀行存款" checked> 銀行存款</label></div></div>
 <div class="field"><label for="ac-amount">當地幣 VND<span class="req">*</span> <span class="note" id="ac-cur"></span></label><input id="ac-amount" type="number" step="any" min="0"></div>
 <div class="field"><label for="ac-debit">借方科目（預設請購預算科目）</label><select id="ac-debit"></select></div>
 <div class="field"><label for="ac-bank">銀行帳戶（銀行存款必填）</label><select id="ac-bank"></select></div>
 <div class="field"><label for="files">附件（僅存檔案資訊）</label><input type="file" multiple id="files"><span class="hint" id="saved-files"></span></div>
 <div class="field"><label for="count">附件張數</label><input id="count" type="number" value="0" min="0"></div>
 <div class="field"><label for="refund">預支還款</label><input readonly id="refund"></div>
-<div class="field full"><div id="warning" class="banner warn" hidden></div><div id="ac-flow"></div></div>
+<div class="field full"><p class="note">零用金只能使用越盾（VND）。零用金付款超過 15,000,000 VND 仍可送出，最後一關為校長；一般核銷依驗收單流程，不論金額皆由校長做最後一關。已簽呈案件由會計主任做最後一關。</p><div id="warning" class="banner warn" hidden></div><div id="ac-flow"></div></div>
 <div class="field full"><label for="ac-result">驗收結果／備註</label><input id="ac-result" type="text" placeholder="例：品項數量規格相符"></div>
 </form>
 <div class="form-error" id="ac-error"></div>

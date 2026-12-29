@@ -4,10 +4,11 @@
   const money=(n,c)=>n==null || n===''?'':F.num(n,c==='USD'?2:0);
   const box=(v,k)=>(v===k?'☑ ':'□ ')+k;
   const school='<h2>胡志明市臺灣學校</h2>';
-  function signatures(doc,labels,roles,signed=false) {
+  function signatures(doc,labels,roles,signed=false,kind='') {
     const stamp=(role,i)=>{
       if (!doc) return '';
       const step=doc.steps.find(x=>x.role===role);
+      if (kind==='purchase' && role==='董事長' && !step) return '不適用';
       if (step?.status==='否決') return '否決';
       const time=i===0 ? doc.history.find(x=>x.action==='送出')?.time : step?.time;
       if (time) return '已通過<br>'+esc(F.date(time));
@@ -21,6 +22,11 @@
     const row=(k,v)=>'<tr><th style="width:28%">'+k+'</th><td>'+esc(v ?? '')+'</td></tr>';
     const roles=['申請人','單位主管','出納組長','總務主任'];
     if (!petty) roles.push('會計主任','校長');
+    const extra=d.steps.map(x=>x.role).filter(r=>!roles.includes(r));
+    if (d.steps.length) {
+      if (d.fields.prDocNo && S.getDoc(d.fields.prDocNo)?.fields.signed && !petty) roles.splice(roles.indexOf('校長'),1);
+      roles.push(...extra.filter((r,i)=>extra.indexOf(r)===i));
+    } else if (petty && d.currency==='VND' && Number(d.amount)>S.PETTY_THRESHOLD) roles.push('校長');
     return school+'<h3>'+(petty?'零用金':'銀行')+'預支單</h3><table class="advance">'+
       row('編號／日期',d.docNo+'　'+d.date)+row('申請單位／申請人',[d.dept,d.requester].join('　'))+
       row('預支理由',f.reason)+row(petty?'預支依據':'經費來源（計畫編號／名稱）',f.basis)+
@@ -70,7 +76,8 @@
       <tbody>${rows.map(r=>'<tr>'+[r.name,r.description,r.qty,r.unit,fmt(r.price),fmt(r.estimate),fmt(r.actual),c].map(x=>'<td>'+esc(x ?? '')+'</td>').join('')+'</tr>').join('')}</tbody>
       <tbody class="summary">${[['合計',t.subtotal],['稅 VAT ('+esc(f.vat || 0)+'%)',t.tax],['總金額',t.total]].map(([k,v])=>'<tr><th colspan="5">'+k+'</th><td colspan="2">'+fmt(v)+'</td><td>'+c+'</td></tr>').join('')}
       <tr><td colspan="8" class="blank">空　白</td></tr></tbody></table>`;
-    return html+signatures(d,['請購人','單位主管','總務處','會計','校長','董事長'],['請購人','單位主管','總務主任','會計主任','校長','董事長'],f.signed);
+    const printed=signatures(d,['請購人','單位主管','總務處','會計','校長','董事長'],['請購人','單位主管','總務主任','會計主任','校長','董事長'],f.signed,'purchase');
+    return html+printed;
   }
   function render(){
     const d=S.getDoc($('pick').value);
